@@ -117,8 +117,16 @@ else:
             "PASSWORD": env("POSTGRES_PASSWORD", "wordprocessor"),
             "HOST": env("POSTGRES_HOST", "localhost"),
             "PORT": env("POSTGRES_PORT", "5432"),
-            "CONN_MAX_AGE": env_int("POSTGRES_CONN_MAX_AGE", 60),
-            "CONN_HEALTH_CHECKS": True,
+            # The app runs under ASGI, where sync views execute in a thread pool. Persistent per-thread
+            # connections (CONN_MAX_AGE) would exhaust PostgreSQL, so a bounded psycopg pool is used instead.
+            "CONN_MAX_AGE": 0,
+            "OPTIONS": {
+                "pool": {
+                    "min_size": env_int("POSTGRES_POOL_MIN_SIZE", 2),
+                    "max_size": env_int("POSTGRES_POOL_MAX_SIZE", 10),
+                    "timeout": env_int("POSTGRES_POOL_TIMEOUT", 30),
+                },
+            },
         }
     }
 
@@ -232,10 +240,10 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.AnonRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "user": env("THROTTLE_USER", "3000/hour"),
+        "user": env("THROTTLE_USER", "20000/hour"),
         "anon": env("THROTTLE_ANON", "120/hour"),
         "login": env("THROTTLE_LOGIN", "30/hour"),
-        "ai": env("THROTTLE_AI", "1800/hour"),
+        "ai": env("THROTTLE_AI", "30000/hour"),  # real-time suggestions fire on typing pauses
         "upload": env("THROTTLE_UPLOAD", "120/hour"),
     },
     "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",

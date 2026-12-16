@@ -109,12 +109,15 @@ export const Prediction = Extension.create({
               clearPrediction(view);
               return true;
             }
-            if (event.altKey && (event.key === "]" || event.key === "[") && s.alternatives.length > 1) {
-              view.dispatch(view.state.tr.setMeta(predictionKey, { type: "cycle", delta: event.key === "]" ? 1 : -1 }));
+            // event.code keeps the shortcuts working on layouts where Alt changes the typed character (macOS).
+            const bracket = event.code === "BracketRight" || event.key === "]" ? 1 : event.code === "BracketLeft" || event.key === "[" ? -1 : 0;
+            if (event.altKey && bracket && s.alternatives.length > 1) {
+              view.dispatch(view.state.tr.setMeta(predictionKey, { type: "cycle", delta: bracket }));
               return true;
             }
-            if (event.altKey && /^[1-5]$/.test(event.key) && s.nextWords.length) {
-              const word = s.nextWords[Number(event.key) - 1];
+            const digit = /^Digit([1-5])$/.exec(event.code)?.[1] ?? (/^[1-5]$/.test(event.key) ? event.key : null);
+            if (event.altKey && digit && s.nextWords.length) {
+              const word = s.nextWords[Number(digit) - 1];
               if (word) {
                 insertNextWord(view, word);
                 return true;
