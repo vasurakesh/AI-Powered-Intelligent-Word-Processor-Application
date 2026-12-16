@@ -1,1 +1,369 @@
-# AI-Powered-Intelligent-Word-Processor-Application
+# WordAI – AI-Powered Intelligent Word Processor
+
+A web-based word processor in the style of Microsoft Word and Google Docs, with real-time writing
+assistance (spelling, grammar, style, next-word and sentence prediction) and an AI assistant panel.
+
+**Built for offline servers.** Nothing in the application calls the internet: every library, font,
+icon and AI model is bundled or runs on your own network. The built-in AI engines work with no model
+download at all; a local LLM (Ollama, llama.cpp, vLLM, LocalAI, LM Studio) can be added for rewriting,
+expanding and translating text.
+
+---
+
+## Contents
+
+1. [Features](#features)
+2. [Architecture](#architecture)
+3. [Quick start with Docker](#quick-start-with-docker)
+4. [Installing on an offline (air-gapped) server](#installing-on-an-offline-air-gapped-server)
+5. [Adding a local language model](#adding-a-local-language-model)
+6. [Configuration](#configuration)
+7. [Backup and restore](#backup-and-restore)
+8. [Development](#development)
+9. [Testing](#testing)
+10. [Keyboard shortcuts](#keyboard-shortcuts)
+11. [Word (DOCX) compatibility](#word-docx-compatibility)
+12. [Security](#security)
+13. [Extending the system](#extending-the-system)
+14. [Troubleshooting](#troubleshooting)
+
+---
+
+## Features
+
+**Editor**
+- A4 (and A3, A5, Letter, Legal, Executive, B5) pages with visible boundaries, margins, automatic
+  pagination and manual page breaks (`Ctrl+Enter`), portrait/landscape, 1–3 columns.
+- Headers and footers with page numbers (`{PAGE}` of `{PAGES}`), different first page.
+- Ribbon with **File, Home, Insert, Layout, Review and AI Assistant** tabs: fonts, sizes, colours,
+  highlight, bold/italic/underline/strike, sub/superscript, alignment, line spacing, indents, lists,
+  styles (Normal, Headings, Quote, Code), tables (insert, add/remove rows/columns, merge/split, header
+  row), images (upload, paste, resize, align), links, symbols, horizontal lines, find & replace,
+  word count, track changes (accept/reject), zoom, print.
+- Top bar with document name (click to rename), save status (*Saving… / Saved / Unsaved Changes /
+  Save Failed*), save, download, undo, redo, print, AI assistant, settings and profile.
+- Status bar with page count, word and character counts, page size, AI status and zoom.
+- Dark and light themes.
+
+**Real-time AI writing assistance** (runs while you type, without blocking typing)
+- Red wavy underline: spelling, including context-aware spelling
+  (“I am going to the *ofice tommorow*.” → office, tomorrow). British/Indian spellings are accepted.
+- Blue underline: grammar (subject–verb agreement, articles, tense, prepositions, commonly confused
+  words such as their/there/they’re, repeated words, fragments, punctuation).
+- Green dotted underline: style and clarity (wordiness, redundancy, passive voice, informal words,
+  long sentences).
+- Click an underline to see a card with the **original sentence, the mistake, the recommended
+  correction (and corrected sentence), an explanation**, and **Accept / Ignore / Add to dictionary**.
+- **Ghost text prediction**: grey sentence completion at the cursor. `Tab` accepts, `Esc` dismisses,
+  keep typing to ignore, `Alt+]` / `Alt+[` cycle alternatives.
+  “All departments are requested to submit” → “their respective reports before the stipulated deadline.”
+- **Next-word suggestions** (IntelliSense style): “Please find” → attached / below / enclosed.
+  `Alt+1…5` inserts a suggestion.
+- Predictions are context-aware: they learn from the current document and from each user’s own
+  documents (a personal language model is updated in the background).
+
+**AI assistant panel** – Correct Grammar, Improve Writing, Rewrite, Professional Tone, Simplify,
+Expand, Summarize, Continue Writing, Translate, Change Tone, Explain; applied to the selection, the
+current paragraph or the whole document. Results are never applied automatically: choose **Replace
+Selected Text, Insert Below, Copy, Reject** or **As tracked change**. Operations that need a language
+model are marked with a lock until an administrator configures one.
+
+**Documents** – create (blank or from templates), open, edit, save, save as, rename, delete (trash with
+restore), duplicate, upload `.docx`, download `.docx`, export PDF, HTML and plain text, recent
+documents, search, sharing with view/edit permission, metadata (owner, dates, size, version),
+configurable autosave, version history with preview and restore, conflict detection when two people
+edit the same document.
+
+**Administration** – AI provider/model/endpoint/local server URL/API key/temperature/context size/
+timeouts, feature toggles, debounce intervals, upload size, autosave interval, version retention,
+user management (roles Administrator and Normal User), audit log browser and AI usage statistics.
+
+## Architecture
+
+```
+Browser ── Nginx (edge, :80) ─┬─ /            → frontend   (React SPA served by Nginx)
+                              ├─ /api/        → backend    (Django REST Framework, ASGI/uvicorn)
+                              ├─ /ws/         → backend    (Django Channels WebSocket: real-time AI)
+                              └─ /django-admin/            (Django admin)
+backend ── PostgreSQL (documents, users, versions, audit logs)
+        ── Redis (cache, WebSocket channel layer, Celery broker)
+        ── Celery worker + beat (personal language models, version and log pruning)
+        ── optional: Ollama / OpenAI-compatible LLM server, LanguageTool, LibreTranslate (all local)
+```
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, Tiptap 3 / ProseMirror, Bootstrap 5, Bootstrap Icons, Axios, React Context |
+| Backend | Python 3.13, Django 5.2, Django REST Framework, Django Channels, Celery |
+| Data | PostgreSQL 17, Redis 7 |
+| Documents | python-docx (DOCX import/export), WeasyPrint (PDF), nh3 (HTML sanitising) |
+| AI (built in) | 4-gram language model with stupid back-off (base + personal + document models), contextual spell checker (pyspellchecker dictionary + language-model ranking), rule-based grammar and style engine, TextRank summariser |
+| AI (optional) | Ollama, any OpenAI-compatible local server, LanguageTool server, LibreTranslate |
+| Deployment | Docker, Docker Compose, Nginx |
+
+```
+backend/
+  config/            settings, ASGI/WSGI, Celery, URLs
+  apps/accounts/     users (UserMaster), roles, settings (UserSettings), sessions, auth API
+  apps/documents/    DocumentMaster, DocumentContent, DocumentVersion, DocumentSharing, assets, API
+  apps/docio/        DOCX import/export, PDF export
+  apps/ai/           engines (n-gram, spelling, grammar, assistant), providers, WebSocket consumer, AIRequestLog
+  apps/audit/        AuditLog and API
+  apps/common/       ApplicationSettings (admin settings), health checks, encryption
+  samples/           sample documents loaded by `manage.py seed_demo`
+  tests/             pytest suite
+frontend/src/
+  editor/            editor page, ribbon, dialogs, AI panel, Tiptap extensions, hooks
+  pages/             login, documents dashboard, profile, administration
+  api/, ai/          REST client and WebSocket AI client
+nginx/               edge reverse proxy
+scripts/             backup, restore, offline image bundle, load test
+samples/             sample .docx files for upload tests
+```
+
+## Quick start with Docker
+
+Requirements: Docker Engine 24+ with the Compose plugin, 2 CPU cores and 4 GB RAM (more for a local LLM).
+
+```bash
+cp .env.example .env
+# Edit .env: set DJANGO_SECRET_KEY, POSTGRES_PASSWORD, ADMIN_PASSWORD,
+# DJANGO_ALLOWED_HOSTS and DJANGO_CSRF_TRUSTED_ORIGINS (the address users type in the browser).
+docker compose up -d --build
+```
+
+Open `http://<server>/` and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+Set `LOAD_DEMO_DATA=true` to also create `demo_admin` and `demo_user` (password `Demo-Passw0rd!`)
+with sample documents.
+
+Containers: `nginx`, `frontend`, `backend`, `celery-worker`, `celery-beat`, `db`, `redis`
+(plus optional `ollama`, `languagetool`, `libretranslate`). All have health checks and restart
+automatically. Data lives in the named volumes `pgdata`, `redisdata`, `documents` (and `ollama`,
+`libretranslate`).
+
+```bash
+docker compose ps                 # health status
+docker compose logs -f backend    # logs
+curl http://localhost/api/health/ready/
+```
+
+## Installing on an offline (air-gapped) server
+
+The server never needs internet access. Images are built on any machine that has internet access and
+carried over.
+
+On a connected machine:
+
+```bash
+git clone <this repository> && cd AI-Powered-Intelligent-Word-Processor-Application
+cp .env.example .env               # only IMAGE_PREFIX / IMAGE_TAG matter here
+./scripts/offline-bundle.sh        # add --with-ollama --with-languagetool --with-libretranslate as needed
+```
+
+This writes `dist/wordai-images-<tag>.tar.gz`. Copy it, together with the repository folder
+(or at least `docker-compose.yml`, `.env.example`, `nginx/`, and `scripts/`), to the offline server
+by USB drive or internal file share. Then on the offline server:
+
+```bash
+./scripts/offline-load.sh dist/wordai-images-1.0.0.tar.gz   # loads images, creates .env on first run
+nano .env                                                   # set the CHANGE ME values
+docker compose up -d --no-build --pull never
+```
+
+Everything the browser needs (JavaScript, CSS, fonts, icons) is served by the server itself, and the
+Content-Security-Policy set by Nginx blocks any external resource. AI endpoints are validated to be on
+the local network (loopback, private addresses or Docker service names); public addresses are rejected
+unless `AI_ALLOW_EXTERNAL_ENDPOINTS=true`.
+
+## Adding a local language model
+
+The built-in engines handle spelling, grammar, style, predictions, summarising, simplifying and
+professional tone without any model. A local LLM adds Expand, Explain, Translate and higher-quality
+rewriting and continuation.
+
+### Ollama (recommended)
+
+On a connected machine:
+
+```bash
+docker run -d --name ollama-prep -v ollama-models:/root/.ollama ollama/ollama
+docker exec ollama-prep ollama pull llama3.1:8b        # or qwen2.5:7b, mistral:7b, phi3:mini …
+docker run --rm -v ollama-models:/data -v "$PWD":/backup alpine tar -czf /backup/ollama-models.tar.gz -C /data .
+```
+
+On the offline server (after loading the bundle made with `--with-ollama`):
+
+```bash
+docker compose --profile ollama up -d ollama
+docker run --rm -v "$(basename "$PWD")_ollama":/data -v "$PWD":/backup alpine tar -xzf /backup/ollama-models.tar.gz -C /data
+docker compose --profile ollama up -d
+```
+
+(Alternatively copy a `.gguf` file into the container and run `ollama create mymodel -f Modelfile`.)
+
+Then in **Administration → AI providers**: Provider *Ollama*, server URL `http://ollama:11434`,
+click **List models**, pick the model, **Save settings**, then **Test connection**.
+
+### llama.cpp, vLLM, LocalAI, LM Studio
+
+Choose *OpenAI-compatible local server* and set the API base URL, e.g. `http://llm-server:8080/v1`
+(any host on your network). An API key is optional; it is stored encrypted and never sent to browsers.
+
+### LanguageTool and LibreTranslate (optional)
+
+`docker compose --profile languagetool up -d` and select *Self-hosted LanguageTool* as the grammar
+provider (`http://languagetool:8010`). For translation without an LLM, start
+`--profile libretranslate` (download its language models on a connected machine first, as with Ollama)
+and select *Self-hosted LibreTranslate*.
+
+## Configuration
+
+Server-level settings come from `.env` (see `.env.example` for every option):
+
+| Variable | Purpose |
+|---|---|
+| `DJANGO_SECRET_KEY` | Required. Long random string. |
+| `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` | Host names / origins users browse to. |
+| `SECURE_COOKIES` | `true` when served over HTTPS. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | First administrator, created once. |
+| `POSTGRES_*`, `POSTGRES_POOL_MAX_SIZE` | Database and connection pool. |
+| `WEB_CONCURRENCY`, `CELERY_CONCURRENCY` | Backend and worker processes. |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_LOCAL_SERVER_URL`, `AI_API_ENDPOINT`, `AI_API_KEY` | Initial AI settings. |
+| `MAX_UPLOAD_MB`, `NGINX_MAX_BODY_SIZE` | Upload limits. |
+| `AI_ALLOW_EXTERNAL_ENDPOINTS` | Keep `false` on offline servers. |
+| `THROTTLE_USER`, `THROTTLE_AI`, `THROTTLE_LOGIN`, `THROTTLE_UPLOAD` | Rate limits (e.g. `30000/hour`). |
+| `LOGIN_MAX_FAILED_ATTEMPTS`, `LOGIN_LOCKOUT_SECONDS`, `SESSION_COOKIE_AGE` | Sign-in protection. |
+
+Everything else is changed at runtime in **Administration** (stored in the `ApplicationSettings`
+table): AI provider and model, endpoint, temperature, context size, output tokens, timeout, feature
+toggles, debounce intervals, autosave interval, snapshot interval, upload size, versions kept and
+translation languages. Users can turn individual assistance features off and set their own autosave
+interval (0 = off) under **Profile & preferences**.
+
+## Backup and restore
+
+```bash
+./scripts/backup.sh /srv/backups          # database dump + document files + .env copy
+./scripts/restore.sh /srv/backups/wordai-20261216-101500
+```
+
+Schedule the backup with cron, e.g. `0 2 * * * /opt/wordai/scripts/backup.sh /srv/backups`, and copy
+backups off the server. Restoring replaces the current data (you are asked to confirm).
+
+## Development
+
+Backend (Python 3.12+):
+
+```bash
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+export DJANGO_DEBUG=1 DB_ENGINE=sqlite          # SQLite and in-memory cache/channels; no Redis needed
+python manage.py migrate
+python manage.py build_language_model
+python manage.py seed_demo                       # demo_admin / demo_user, password Demo-Passw0rd!
+uvicorn config.asgi:application --reload --port 8000
+```
+
+Frontend (Node 20+):
+
+```bash
+cd frontend
+npm install
+npm run dev            # http://localhost:5173, proxies /api and /ws to http://127.0.0.1:8000
+```
+
+## Testing
+
+```bash
+cd backend && python -m pytest          # API, permissions, documents, DOCX/PDF, AI engines, performance
+cd frontend && npm test                 # editor, formatting, shortcuts, suggestions, predictions, saving, downloads
+cd frontend && npm run build            # type check + production build
+```
+
+Load test against a running server (simulates people typing: analysis, prediction and saving):
+
+```bash
+python scripts/perf_test.py --url http://localhost --username demo_user --password 'Demo-Passw0rd!' --users 20 --duration 60
+```
+
+Reference result on a 4-core VM with PostgreSQL and Redis, 20 simultaneous writers, built-in engines:
+analysis p95 ≈ 140 ms, prediction p95 ≈ 120 ms, save p95 ≈ 190 ms, no errors.
+
+Sample `.docx` files for upload tests are in `samples/`; the same documents (including one full of
+deliberate mistakes) are created by `seed_demo`.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Bold / italic / underline |
+| `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | Undo / redo |
+| `Ctrl+S` | Save (creates a version) |
+| `Ctrl+P` | Print |
+| `Ctrl+F` | Find and replace |
+| `Ctrl+K` | Insert link |
+| `Ctrl+A`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | Select all, copy, cut, paste |
+| `Ctrl+Enter` | Page break |
+| `Ctrl+]` / `Ctrl+[` | Increase / decrease indent |
+| `Tab` / `Esc` | Accept / dismiss ghost-text prediction |
+| `Alt+]` / `Alt+[` | Next / previous prediction |
+| `Alt+1` … `Alt+5` | Insert next-word suggestion |
+
+On macOS use `Cmd` instead of `Ctrl`.
+
+## Word (DOCX) compatibility
+
+Imported and exported: paragraphs and headings, fonts, sizes, colours, highlight, bold/italic/
+underline/strike, sub/superscript, alignment, indents, spacing, bulleted and numbered lists (nested),
+tables (merged cells, shading, header rows), images, hyperlinks, page breaks, page size, orientation,
+margins, headers and footers with page numbers, tracked insertions and deletions.
+
+Not supported (reported after upload, with a visible placeholder in the document where content would
+otherwise disappear): comments, footnotes/endnotes, text boxes and shapes, charts and SmartArt,
+equations, embedded objects, form fields, section-specific layouts (the first section’s layout is
+used), macros (macro-enabled files are rejected).
+
+Known limitations: a single block taller than a page (e.g. a very long table) is not split across
+pages on screen (it is in PDF/print); multi-column page breaks on screen are approximate; printing
+uses the generated PDF so the printout matches the export exactly.
+
+## Security
+
+- Session authentication with CSRF protection; optional personal API tokens; sign-in lockout after
+  repeated failures; password policy; password change signs out other sessions; session list with
+  remote sign-out.
+- Roles: **Administrator** (settings, users, audit logs) and **Normal User**. Documents are visible
+  only to their owner and the people they are shared with (view or edit); other users get *404*.
+- All HTML is sanitised on save; uploads are size-limited, type-checked by content (not extension),
+  checked for zip bombs and macros; images are sniffed and served with `nosniff`.
+- AI API keys are encrypted at rest and never returned by the API.
+- Audit log of sign-ins, failures, document create/open/save/share/delete/restore/download, user and
+  settings changes, with IP address and user agent.
+- Nginx sets CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy` and rate-limits sign-in.
+
+## Extending the system
+
+- **AI providers**: implement `apps/ai/providers/base.py:LLMProvider` (complete, chat, health,
+  list_models) and register it in `apps/ai/service.py:build_llm`.
+- **Assistant operations**: add a prompt in `apps/ai/prompts.py` and an entry in the operation list of
+  `frontend/src/editor/AIPanel.tsx`; optionally a built-in fallback in `engines/assistant_builtin.py`.
+- **Grammar rules**: add a function decorated with `@rule("grammar" | "style")` in
+  `apps/ai/engines/grammar.py`.
+- **Prediction domain vocabulary**: add text files to `apps/ai/data/corpus/` and run
+  `manage.py build_language_model` (done automatically on container start).
+- **Languages**: spelling uses the offline pyspellchecker English dictionary (other bundled
+  pyspellchecker languages can be wired into `engines/spelling.py`); translation languages are
+  configured by administrators.
+- **Document formats**: converters live in `apps/docio/`; the download view dispatches on `format`.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| “CSRF verification failed” at sign-in | Add the exact browser origin (scheme, host, port) to `DJANGO_CSRF_TRUSTED_ORIGINS`. |
+| Status bar shows “AI (HTTP mode)” | The WebSocket is blocked: check that `/ws/` reaches the backend through any proxy in front of Nginx. The editor keeps working over HTTP meanwhile. |
+| “AI endpoints must be on the local network” | Use a private IP, `localhost` or a Docker service name for the LLM URL. |
+| Expand/Translate are locked | Configure a local LLM (or LibreTranslate for translation) in Administration. |
+| Upload rejected as too large | Raise *Max upload size* in Administration and `NGINX_MAX_BODY_SIZE`. |
+| PDF fonts look different | The backend image includes Carlito/Caladea/Liberation fonts (metric-compatible with Calibri, Cambria, Arial, Times New Roman); add other fonts to the image if needed. |
