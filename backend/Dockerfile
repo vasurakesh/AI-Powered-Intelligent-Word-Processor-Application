@@ -22,7 +22,9 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
-RUN chmod +x docker/entrypoint.sh \
+# Strip Windows line endings (CRLF) in case the repository was checked out on Windows.
+RUN sed -i 's/\r$//' docker/entrypoint.sh \
+    && chmod +x docker/entrypoint.sh \
     && mkdir -p /data/documents /app/staticfiles \
     && chown -R app:app /app /data
 
@@ -37,5 +39,5 @@ VOLUME ["/data/documents"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/api/health/ || exit 1
 
-ENTRYPOINT ["/usr/bin/tini", "--", "/app/docker/entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/bin/sh", "/app/docker/entrypoint.sh"]
 CMD ["web"]
