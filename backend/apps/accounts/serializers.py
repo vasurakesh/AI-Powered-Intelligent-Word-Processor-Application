@@ -19,8 +19,8 @@ class UserSettingsSerializer(serializers.ModelSerializer):
         return cleaned
 
     def validate_autosave_interval_seconds(self, value):
-        if value is not None and not 5 <= value <= 3600:
-            raise serializers.ValidationError("Must be between 5 and 3600 seconds.")
+        if value is not None and value != 0 and not 5 <= value <= 3600:
+            raise serializers.ValidationError("Use 0 to turn autosave off, or 5 to 3600 seconds.")
         return value
 
 

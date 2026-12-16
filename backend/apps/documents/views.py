@@ -377,7 +377,10 @@ class DocumentViewSet(viewsets.ViewSet):
             action_type = AuditLog.Action.DOC_DOWNLOADED
         else:
             raise ValidationError({"format": "Supported formats: docx, pdf, html, txt."})
-        response["Content-Disposition"] = _content_disposition(doc.name, fmt)
+        disposition = _content_disposition(doc.name, fmt)
+        if request.query_params.get("inline") == "1" and fmt in {"pdf", "html"}:
+            disposition = disposition.replace("attachment", "inline", 1)
+        response["Content-Disposition"] = disposition
         response["Content-Length"] = str(len(data))
         log_event(action_type, request=request, obj=doc, description=f"Downloaded '{doc.name}' as {fmt.upper()}", format=fmt)
         return response

@@ -307,6 +307,10 @@ CONFUSED_PATTERNS = [
      "grammar", "ITS_ITS", "Use the possessive “its” (no apostrophe)."),
     (r"\btheir (is|are|was|were)\b", lambda m: f"there {m.group(1)}", "grammar", "THEIR_THERE",
      "Use “there” to say something exists; “their” means belonging to them."),
+    (r"\btheir (going|coming|doing|working|being|not|already|still|also|always|never|getting|making|taking|looking|trying|"
+     r"planning|waiting|sending|leaving|ready|right|correct|late|here|welcome|sure|able)\b",
+     lambda m: f"they're {m.group(1)}", "grammar", "THEIR_THEYRE",
+     "“They’re” is the short form of “they are”; “their” means belonging to them."),
     (r"\b(to|will|can|may|might|could|would|should|must|not) loose\b", lambda m: f"{m.group(1)} lose", "spelling", "LOOSE_LOSE",
      "“Lose” means to misplace or fail to win; “loose” means not tight."),
     (r"\b(an|the|a positive|a negative|no|any|side|the overall|significant|an adverse) affect\b",
@@ -363,6 +367,8 @@ def sentence_fragment(sentence, offset, tokens, ctx):
     has_verb = bool(lows & lx.AUXILIARIES) or any(
         w in lx.ALL_BASE_VERBS or w in lx.THIRD_PERSON_FORMS or w in lx.PAST_FORMS or w.endswith(("ed", "es")) or
         (w.endswith("s") and w[:-1] in lx.ALL_BASE_VERBS) for w in lows)
+    # An infinitive ("to push", "to see") usually means the verb is simply not in our lexicon.
+    has_verb = has_verb or bool(re.search(r"\bto [a-z]{2,}\b", sentence, flags=re.IGNORECASE))
     if not has_verb and len(ws) >= 4 and not any(w.endswith("ing") for w in lows):
         yield _issue(ws[0].start, offset + len(sentence.rstrip()), "grammar", "FRAGMENT", "Possible sentence fragment",
                      "This sentence does not seem to contain a verb. Check that it expresses a complete thought.", [])

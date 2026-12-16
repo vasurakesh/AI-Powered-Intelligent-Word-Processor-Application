@@ -144,8 +144,13 @@ def rewrite(text: str, model: CombinedModel) -> str:
 
 def summarize(text: str, ratio: float = 0.3, max_sentences: int = 7) -> str:
     """Extractive summary using TextRank over sentence similarity."""
-    spans = split_sentences(text)
-    sentences = [s.text for s in spans if len(s.text.split()) >= 4]
+    sentences = []
+    for line in re.split(r"\n+", text):
+        line = line.strip()
+        # Skip headings and labels: short lines without sentence punctuation.
+        if not line or (len(line.split()) < 8 and not line.endswith((".", "!", "?"))):
+            continue
+        sentences.extend(s.text.strip() for s in split_sentences(line) if len(s.text.split()) >= 4)
     if len(sentences) <= 2:
         return " ".join(sentences) if sentences else text.strip()
     bags = []

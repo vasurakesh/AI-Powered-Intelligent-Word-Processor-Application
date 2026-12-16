@@ -96,9 +96,28 @@ def dictionary_candidates(word: str) -> tuple[str, ...]:
     return tuple(sorted(found))
 
 
+# British / Indian / Commonwealth spellings are accepted when the American form is in the dictionary.
+_BRITISH_SUFFIXES = (
+    ("isations", "izations"), ("isation", "ization"), ("ising", "izing"), ("ised", "ized"), ("ises", "izes"),
+    ("ise", "ize"), ("ysing", "yzing"), ("ysed", "yzed"), ("yse", "yze"), ("ours", "ors"), ("our", "or"),
+    ("ourable", "orable"), ("ourite", "orite"), ("tres", "ters"), ("tre", "ter"), ("logue", "log"),
+    ("lled", "led"), ("lling", "ling"), ("ller", "ler"), ("ence", "ense"), ("gramme", "gram"),
+    ("ement", "ment"),
+)
+
+
+@lru_cache(maxsize=50000)
+def _british_variant_known(word: str) -> bool:
+    vocab = vocabulary()
+    for gb, us in _BRITISH_SUFFIXES:
+        if word.endswith(gb) and len(word) - len(gb) >= 2 and word[: -len(gb)] + us in vocab:
+            return True
+    return False
+
+
 @lru_cache(maxsize=50000)
 def is_known(word: str) -> bool:
-    return word in vocabulary()
+    return word in vocabulary() or _british_variant_known(word)
 
 
 @dataclass

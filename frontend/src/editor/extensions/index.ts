@@ -1,0 +1,74 @@
+import type { AnyExtension } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { TextStyle, Color, FontFamily, FontSize } from "@tiptap/extension-text-style";
+import Highlight from "@tiptap/extension-highlight";
+import TextAlign from "@tiptap/extension-text-align";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { CharacterCount, Placeholder } from "@tiptap/extensions";
+import type { Layout } from "../../api/types";
+import { AIUnderline, type IssueClick } from "./AIUnderline";
+import { PageBreak } from "./PageBreak";
+import { Pagination } from "./Pagination";
+import { ParagraphFormat } from "./ParagraphFormat";
+import { Prediction } from "./Prediction";
+import { ResizableImage } from "./ResizableImage";
+import { Deletion, Insertion, TrackChanges } from "./TrackChanges";
+import { Unsupported } from "./Unsupported";
+
+export interface EditorExtensionOptions {
+  getLayout: () => Layout;
+  onPagesChange: (pages: number) => void;
+  onHeaderFooterClick: (part: "header" | "footer") => void;
+  onIssueClick: (click: IssueClick) => void;
+  paginate?: boolean;
+}
+
+/** Rich-text formatting extensions shared by the main editor and the header/footer editor. */
+export function formattingExtensions(): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
+      link: { openOnClick: false, autolink: true, defaultProtocol: "https", HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" } },
+      undoRedo: { depth: 500 },
+    }),
+    TextStyle,
+    Color,
+    FontFamily,
+    FontSize,
+    Highlight.configure({ multicolor: true }),
+    TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right", "justify"] }),
+    Subscript,
+    Superscript,
+    ParagraphFormat,
+    Unsupported,
+  ];
+}
+
+export function editorExtensions(options: EditorExtensionOptions): AnyExtension[] {
+  const list: AnyExtension[] = [
+    ...formattingExtensions(),
+    Table.configure({ resizable: true, allowTableNodeSelection: true }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    ResizableImage,
+    PageBreak,
+    Insertion,
+    Deletion,
+    TrackChanges,
+    CharacterCount,
+    Placeholder.configure({ placeholder: "Start typing your document…" }),
+    AIUnderline.configure({ onIssueClick: options.onIssueClick }),
+    Prediction,
+  ];
+  if (options.paginate !== false) {
+    list.push(Pagination.configure({
+      getLayout: options.getLayout,
+      onPagesChange: options.onPagesChange,
+      onHeaderFooterClick: options.onHeaderFooterClick,
+    }));
+  }
+  return list;
+}
