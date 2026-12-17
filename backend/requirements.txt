@@ -2,6 +2,7 @@ Django==5.2.20
 djangorestframework==3.17.2
 channels==4.3.2
 channels-redis==4.3.0
+daphne==4.2.3
 celery==5.7.0
 redis==8.2.1
 django-redis==6.0.0
