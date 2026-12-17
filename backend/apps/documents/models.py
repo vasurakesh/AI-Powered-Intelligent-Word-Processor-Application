@@ -142,3 +142,37 @@ class DocumentRecent(models.Model):
         db_table = "document_recent"
         constraints = [models.UniqueConstraint(fields=["user", "document"], name="unique_recent")]
         indexes = [models.Index(fields=["user", "-opened_at"])]
+
+
+class DocumentComment(models.Model):
+    """A review comment on a document (Word-style).
+
+    A top-level comment starts a thread; replies point at it through ``parent``.
+    The commented text is marked in the document HTML with
+    ``<span data-comment-id="<thread id>">``, so the anchor moves with the text as
+    it is edited. ``quote`` keeps a copy of the text that was selected, which is
+    shown when the anchor has been deleted or the commenter could only view.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    document = models.ForeignKey(DocumentMaster, on_delete=models.CASCADE, related_name="comments")
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="replies")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    author_name = models.CharField(max_length=150, blank=True, help_text="Preserved even if the user is deleted.")
+    body = models.TextField()
+    quote = models.CharField(max_length=500, blank=True)
+    edited = models.BooleanField(default=False)
+    resolved = models.BooleanField(default=False)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "document_comment"
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["document", "parent", "created_at"])]
+
+    def __str__(self):
+        return f"Comment by {self.author_name} on {self.document_id}"

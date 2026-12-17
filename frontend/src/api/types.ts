@@ -238,3 +238,25 @@ export interface SessionInfo {
   last_seen: string;
   current: boolean;
 }
+
+export interface DocComment {
+  id: string;
+  parent: string | null;
+  author: UserRef | null;
+  author_name: string;
+  body: string;
+  quote: string;
+  edited: boolean;
+  resolved: boolean;
+  resolved_by: UserRef | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  can_edit: boolean;
+  can_delete: boolean;
+}
+
+export interface CommentThread extends DocComment {
+  replies: DocComment[];
+  can_resolve: boolean;
+}

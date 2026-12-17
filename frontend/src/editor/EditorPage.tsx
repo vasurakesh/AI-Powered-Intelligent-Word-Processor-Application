@@ -14,6 +14,7 @@ import { downloadFile } from "../utils/download";
 import { relativeTime } from "../utils/format";
 import { fontStack, normalizeLayout, pageMetrics, PAGE_GAP_PX, renderHeaderFooter } from "../utils/layout";
 import { AIPanel, type AIRequest } from "./AIPanel";
+import { CommentsPanel, type NewCommentRequest } from "./CommentsPanel";
 import {
   FindReplaceDialog, HeaderFooterDialog, ImagePropsDialog, ImportWarningsDialog, LinkDialog, MarginsDialog, NamePromptDialog,
   PageNumbersDialog, ParagraphDialog, ShareDialog, VersionsDialog, WordCountDialog,
@@ -81,6 +82,9 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
   const [conflict, setConflict] = useState<string | null>(null);
   const [warningsOpen, setWarningsOpen] = useState(doc.import_warnings.length > 0 && doc.current_version <= 1);
   const [issuesVersion, setIssuesVersion] = useState(0);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentRequest, setCommentRequest] = useState<NewCommentRequest | null>(null);
+  const [openComments, setOpenComments] = useState(0);
   const readOnly = doc.permission === "view";
   const canEdit = !readOnly;
 
@@ -317,6 +321,11 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
     navigate(`/documents/${created.id}`);
   }, [editor, doc.id, navigate, notify]);
 
+  const newComment = useCallback(() => {
+    setCommentsOpen(true);
+    setCommentRequest({ nonce: Date.now() });
+  }, []);
+
   const togglePanel = useCallback(() => {
     setPanelOpen((open) => {
       if (settings) void updateSettings({ ai_panel_open: !open }).catch(() => undefined);
@@ -330,7 +339,8 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
-      if (key === "s") { e.preventDefault(); if (canEdit) void save(true); }
+      if ((key === "m" || e.code === "KeyM") && e.altKey) { e.preventDefault(); newComment(); }
+      else if (key === "s") { e.preventDefault(); if (canEdit) void save(true); }
       else if (key === "p") { e.preventDefault(); void print(); }
       else if (key === "k" && canEdit) { e.preventDefault(); setDialog("link"); }
       else if (key === "f") { e.preventDefault(); setDialog("find"); }
@@ -338,7 +348,7 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save, print, editor, canEdit]);
+  }, [save, print, editor, canEdit, newComment]);
 
   const toggleSetting = useCallback((patch: Partial<UserSettings>) => {
     void updateSettings(patch).catch((e) => notify(errorMessage(e), "danger"));
@@ -412,6 +422,11 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
             </>)}
           </Dropdown>
           <button className="btn btn-sm btn-light" title="Print (Ctrl+P)" aria-label="Print" onClick={print}><i className="bi bi-printer" /></button>
+          <button className={`btn btn-sm ${commentsOpen ? "btn-secondary" : "btn-light"} position-relative`} title="Comments"
+            aria-label="Comments" onClick={() => setCommentsOpen((o) => !o)} data-testid="btn-comments">
+            <i className="bi bi-chat-left-text" />
+            {openComments > 0 && <span className="badge rounded-pill text-bg-warning ms-1" data-testid="comments-count">{openComments}</span>}
+          </button>
           <button className={`btn btn-sm ${panelOpen ? "btn-primary" : "btn-outline-primary"}`} title="AI Assistant" onClick={togglePanel} data-testid="btn-ai-panel">
             <i className="bi bi-stars me-1" />AI Assistant</button>
           <button className="btn btn-sm btn-light" title="Settings" aria-label="Settings" onClick={() => navigate("/profile")}><i className="bi bi-gear" /></button>
@@ -420,8 +435,9 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
       </header>
 
       <Ribbon editor={editor} layout={layout} setLayout={setLayout} languages={config?.languages || []}
-        llmAvailable={Boolean(config?.llm_configured)} readOnly={readOnly} fileMenu={fileMenu}
+        llmAvailable={Boolean(config?.llm_configured)} readOnly={readOnly} fileMenu={fileMenu} commentsOpen={commentsOpen}
         actions={{
+          newComment, toggleComments: () => setCommentsOpen((o) => !o),
           openDialog: (n) => { if (n === "header" || n === "footer") setHfPart(n); setDialog(n); },
           runAI, insertImageFile: (f) => void insertImage(f), checkDocument, suggestAllAsTrackedChanges,
           copy: clipboard.copy, cut: clipboard.cut, paste: () => void clipboard.paste(),
@@ -452,6 +468,8 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
             </div>
           </div>
         </div>
+        <CommentsPanel editor={editor} documentId={doc.id} open={commentsOpen} onClose={() => setCommentsOpen(false)}
+          canAnchor={canEdit} request={commentRequest} onOpenCountChange={setOpenComments} />
         <AIPanel editor={editor} open={panelOpen} onClose={togglePanel} request={aiRequest} llmAvailable={Boolean(config?.llm_configured)}
           translationAvailable={config?.translation_provider === "libretranslate"} languages={config?.languages || []} readOnly={readOnly}
           documentId={doc.id} settings={settings} onToggleSetting={toggleSetting} issuesVersion={issuesVersion}
