@@ -360,3 +360,7 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
   user-select: none; white-space: nowrap; text-indent: 0;
 }
 @media print { .collaboration-carets__caret, .collaboration-carets__label { display: none; } }
+
+/* Page gap rendered between two rows of a table that continues on the next page. */
+.wp-document tr.wp-table-gap > td { padding: 0 !important; border: 0 !important; background: transparent; }
+.wp-document .tableWrapper:has(tr.wp-table-gap), .wp-document table:has(tr.wp-table-gap) { overflow: visible; }

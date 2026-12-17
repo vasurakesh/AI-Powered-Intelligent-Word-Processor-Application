@@ -4,7 +4,8 @@
 #   docker compose up -d --build
 #
 # Optional local AI services (enable with profiles; on an offline server their images must be loaded first):
-#   docker compose --profile ollama up -d          # local LLM for the AI assistant
+#   docker compose --profile ollama up -d          # local LLM for the AI assistant (skip this if Ollama
+#                                                  # already runs on the host: use http://host.docker.internal:11434)
 #   docker compose --profile languagetool up -d    # extra grammar rules
 #   docker compose --profile libretranslate up -d  # offline translation
 
@@ -19,6 +20,10 @@ x-backend: &backend-common
     REDIS_URL: redis://redis:6379/0
   volumes:
     - documents:/data/documents
+  # Lets the backend reach AI servers running directly on the host (e.g. a systemd Ollama on :11434 or vLLM)
+  # at http://host.docker.internal:<port>.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   restart: unless-stopped
   depends_on:
     db:

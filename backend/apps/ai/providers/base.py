@@ -16,6 +16,7 @@ class LLMConfig:
     temperature: float = 0.3
     max_tokens: int = 512
     timeout: float = 60.0
+    context_chars: int = 4000
 
 
 class LLMProvider:
