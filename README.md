@@ -17,6 +17,7 @@ expanding and translating text.
 3. [Quick start with Docker](#quick-start-with-docker)
 4. [Installing on an offline (air-gapped) server](#installing-on-an-offline-air-gapped-server)
 5. [Adding a local language model](#adding-a-local-language-model)
+   - [Deploying next to other services on a shared AI server](#deploying-next-to-other-services-on-a-shared-ai-server)
 6. [Configuration](#configuration)
 7. [Backup and restore](#backup-and-restore)
 8. [Development](#development)
@@ -181,33 +182,136 @@ The built-in engines handle spelling, grammar, style, predictions, summarising, 
 professional tone without any model. A local LLM adds Expand, Explain, Translate and higher-quality
 rewriting and continuation.
 
-### Ollama (recommended)
+### Option A: an Ollama server that already runs on the host (recommended when you have one)
 
-On a connected machine:
-
-```bash
-docker run -d --name ollama-prep -v ollama-models:/root/.ollama ollama/ollama
-docker exec ollama-prep ollama pull llama3.1:8b        # or qwen2.5:7b, mistral:7b, phi3:mini …
-docker run --rm -v ollama-models:/data -v "$PWD":/backup alpine tar -czf /backup/ollama-models.tar.gz -C /data .
-```
-
-On the offline server (after loading the bundle made with `--with-ollama`):
+If Ollama is installed directly on the server (for example as the `ollama` systemd service on port
+11434), reuse it; there is no need for a second copy. The backend containers reach the host as
+`host.docker.internal`:
 
 ```bash
-docker compose --profile ollama up -d ollama
-docker run --rm -v "$(basename "$PWD")_ollama":/data -v "$PWD":/backup alpine tar -xzf /backup/ollama-models.tar.gz -C /data
-docker compose --profile ollama up -d
+ollama list                                   # on the host: models that are already installed
+docker compose exec backend python manage.py configure_ai \
+    --provider ollama --url http://host.docker.internal:11434 --model <name from ollama list> --check
 ```
 
-(Alternatively copy a `.gguf` file into the container and run `ollama create mymodel -f Modelfile`.)
+Notes:
+- Ollama must listen on more than `127.0.0.1`. If `ss -tlnp | grep 11434` shows `127.0.0.1:11434`, add
+  `Environment="OLLAMA_HOST=0.0.0.0:11434"` with `sudo systemctl edit ollama` and restart it. If a
+  firewall (ufw) is active, allow the Docker networks: `sudo ufw allow from 172.16.0.0/12 to any port 11434`.
+- To add a model to the host Ollama offline, copy a `.gguf` file to the server and run
+  `ollama create <name> -f Modelfile` with a Modelfile containing `FROM /path/to/model.gguf`.
+- Several applications can share one Ollama. `OLLAMA_KEEP_ALIVE` in `.env` controls how long this app
+  keeps its model loaded.
 
-Then in **Administration → AI providers**: Provider *Ollama*, server URL `http://ollama:11434`,
-click **List models**, pick the model, **Save settings**, then **Test connection**.
+### Option B: Ollama inside this Docker Compose stack
+
+On a machine with internet access, download the model(s) and pack them:
+
+```bash
+./scripts/offline-bundle.sh --with-ollama           # includes the ollama/ollama image in the bundle
+./scripts/ollama-export-model.sh llama3.2:3b        # writes dist/ollama-models-llama3.2_3b.tar.gz
+```
+
+Copy both files to the offline server, then:
+
+```bash
+./scripts/offline-load.sh dist/wordai-images-1.0.0.tar.gz
+./scripts/ollama-import-model.sh dist/ollama-models-llama3.2_3b.tar.gz   # loads it and configures the app
+echo "COMPOSE_PROFILES=ollama" >> .env                                   # start Ollama with the stack from now on
+```
+
+A `.gguf` file (from a USB drive, say) can be registered directly:
+`./scripts/ollama-import-gguf.sh /media/usb/model.gguf my-model` (add `--template chatml` or
+`--template llama3` if the file has no chat template).
+
+### Choosing a model
+
+| Hardware | Suggested models |
+|---|---|
+| CPU only, 16 GB RAM | `llama3.2:3b`, `qwen2.5:3b` (a few seconds per answer) |
+| GPU with 8 GB+ VRAM, or 32 GB RAM | `llama3.1:8b`, `qwen2.5:7b`, `mistral:7b` |
+| GPU with 24 GB+ VRAM | `qwen2.5:14b`, `gemma3:27b` |
+| 2× Quadro P6000 (24 GB each, Pascal), shared with other services | `qwen2.5:14b` (about 10 GB at Q4); `llama3.1:8b` (about 6 GB) if other services leave less than 12 GB free |
+
+Pascal cards (P6000, P40, P100) have no tensor cores and run models at Q4 quantisation well; avoid
+models above 14B on a GPU that is shared, because a 27B/32B model needs 18–20 GB and will push the
+other services' models off the GPU. Check free memory with `nvidia-smi` before choosing.
+
+On CPU-only servers raise the timeout: `configure_ai --timeout 180`. The context window sent to Ollama
+follows *Max context (characters)* in Administration, so long documents are not cut off.
+
+### Deploying next to other services on a shared AI server
+
+Typical case: a GPU server that already runs other applications on ports 80, 443/4443, 8000, 8008,
+and an Ollama systemd service on port 11434. This application only needs **one free host port**
+(the example uses **8088**) and reuses the existing Ollama.
+
+1. **Check the port is free and Ollama is running**
+
+   ```bash
+   ss -tlnp | grep -E ':8088 |:11434 '     # 8088 must not be listed; 11434 should be
+   ollama list                              # models already on the server
+   nvidia-smi                               # free GPU memory (see "Choosing a model")
+   ```
+
+2. **Let containers reach Ollama.** If `ss` shows `127.0.0.1:11434`, make Ollama listen on all
+   interfaces (if it shows `*:11434` or `0.0.0.0:11434`, skip this):
+
+   ```bash
+   sudo systemctl edit ollama      # add:  [Service]  Environment="OLLAMA_HOST=0.0.0.0:11434"
+   sudo systemctl restart ollama
+   sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp   # only if ufw is active
+   ```
+
+3. **Load the images** (built on a connected machine with `./scripts/offline-bundle.sh`, see
+   [Installing on an offline server](#installing-on-an-offline-air-gapped-server)), then edit `.env`:
+
+   ```ini
+   HTTP_PORT=8088
+   DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend,<server-ip>
+   DJANGO_CSRF_TRUSTED_ORIGINS=http://<server-ip>:8088
+   AI_LOCAL_SERVER_URL=http://host.docker.internal:11434
+   ```
+
+   The stack uses its own Postgres, Redis and Docker network, so it does not touch the other
+   applications' databases or ports.
+
+4. **Start it and point the AI at the host Ollama**
+
+   ```bash
+   docker compose up -d --no-build --pull never
+   docker compose exec backend python manage.py configure_ai \
+       --provider ollama --url http://host.docker.internal:11434 --model qwen2.5:14b --check
+   ```
+
+   If the model is not on the server yet, copy it from a connected machine:
+   `./scripts/ollama-export-model.sh qwen2.5:14b` there, then on the server unpack it into the host
+   Ollama's folder and restart it (or import a `.gguf` file with `ollama create`):
+
+   ```bash
+   sudo tar -C /usr/share/ollama/.ollama -xzf dist/ollama-models-qwen2.5_14b.tar.gz
+   sudo chown -R ollama:ollama /usr/share/ollama/.ollama/models && sudo systemctl restart ollama
+   ollama list
+   ```
+
+5. Open `http://<server-ip>:8088`. A vLLM server that already runs on the host can be used instead with
+   `--provider openai_compatible --url http://host.docker.internal:8001/v1 --model <served model name>`.
+
+### Managing the AI settings
+
+Administrators can change everything in **Administration → AI providers** (provider, URL, **List
+models**, **Test connection**). The same is available on the server without a browser:
+
+```bash
+docker compose exec backend python manage.py configure_ai            # show current settings
+docker compose exec backend python manage.py configure_ai --check    # test the connection
+docker compose exec backend python manage.py configure_ai --provider builtin   # back to offline engines only
+```
 
 ### llama.cpp, vLLM, LocalAI, LM Studio
 
 Choose *OpenAI-compatible local server* and set the API base URL, e.g. `http://llm-server:8080/v1`
-(any host on your network). An API key is optional; it is stored encrypted and never sent to browsers.
+(any host on your network; a vLLM server on this host's port 8001 is `http://host.docker.internal:8001/v1`). An API key is optional; it is stored encrypted and never sent to browsers.
 
 ### LanguageTool and LibreTranslate (optional)
 

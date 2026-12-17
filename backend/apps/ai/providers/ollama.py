@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import httpx
 
 from ..netguard import validate_local_endpoint
@@ -10,6 +12,12 @@ class OllamaProvider(LLMProvider):
     """Ollama local server (https://ollama.com) – runs GGUF models entirely offline."""
 
     name = "ollama"
+
+    def _num_ctx(self, max_tokens: int) -> int:
+        # Ollama's default context (2-4k tokens) silently truncates long documents. Size it to the configured
+        # context (about 3 characters per token) plus room for the prompt template and the answer.
+        wanted = self.config.context_chars // 3 + max_tokens + 512
+        return int(min(32768, max(2048, 1 << (wanted - 1).bit_length())))
 
     def _url(self, path: str) -> str:
         base = validate_local_endpoint(self.config.base_url.rstrip("/"))
@@ -25,8 +33,10 @@ class OllamaProvider(LLMProvider):
             "options": {
                 "temperature": self.config.temperature if temperature is None else temperature,
                 "num_predict": max_tokens or self.config.max_tokens,
+                "num_ctx": self._num_ctx(max_tokens or self.config.max_tokens),
             },
-            "keep_alive": "30m",
+            # Keep the model loaded between requests so suggestions do not wait for a reload.
+            "keep_alive": os.environ.get("OLLAMA_KEEP_ALIVE", "30m"),
         }
         if stop:
             payload["options"]["stop"] = stop
@@ -38,7 +48,8 @@ class OllamaProvider(LLMProvider):
         except httpx.HTTPError as exc:
             raise ProviderError(f"Cannot reach the local AI server: {exc.__class__.__name__}") from exc
         if response.status_code == 404:
-            raise ProviderError(f"Model '{self.config.model}' is not installed on the Ollama server.")
+            raise ProviderError(f"Model '{self.config.model}' is not installed on the Ollama server. "
+                                "Load it with scripts/ollama-import-model.sh (see README).")
         if response.status_code >= 400:
             raise ProviderError(f"Ollama returned HTTP {response.status_code}: {response.text[:200]}")
         data = response.json()

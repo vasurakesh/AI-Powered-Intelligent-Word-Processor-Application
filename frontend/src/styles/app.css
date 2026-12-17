@@ -338,3 +338,7 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
 [data-bs-theme="dark"] .style-chip.style-heading3 { color: #aecbfa; }
 [data-bs-theme="dark"] .wp-document th { background: rgba(255, 255, 255, 0.06); }
 [data-bs-theme="dark"] .badge.text-bg-light { background: var(--bs-tertiary-bg) !important; color: var(--bs-body-color) !important; }
+
+/* Page gap rendered between two rows of a table that continues on the next page. */
+.wp-document tr.wp-table-gap > td { padding: 0 !important; border: 0 !important; background: transparent; }
+.wp-document .tableWrapper:has(tr.wp-table-gap), .wp-document table:has(tr.wp-table-gap) { overflow: visible; }
