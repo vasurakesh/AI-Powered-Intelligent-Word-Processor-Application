@@ -82,3 +82,19 @@ def test_profile_update_cannot_change_role(client, user):
     user.refresh_from_db()
     assert user.display_name == "Alice A."
     assert user.role == "user"
+
+
+@pytest.mark.django_db
+def test_login_from_lan_address_with_port_passes_origin_check(user, settings):
+    """Behind Nginx on a non-default port, the browser Origin includes the port; Host must too."""
+    from rest_framework.test import APIClient
+
+    settings.ALLOWED_HOSTS = ["192.168.1.247"]
+    settings.CSRF_TRUSTED_ORIGINS = []
+    client = APIClient(enforce_csrf_checks=True, HTTP_HOST="192.168.1.247:8080")
+    client.get("/api/auth/csrf/")
+    token = client.cookies["csrftoken"].value
+    response = client.post("/api/auth/login/", {"username": "alice", "password": "Str0ng-Passw0rd!"}, format="json",
+                           HTTP_X_CSRFTOKEN=token, HTTP_ORIGIN="http://192.168.1.247:8080",
+                           HTTP_REFERER="http://192.168.1.247:8080/login")
+    assert response.status_code == 200, response.content

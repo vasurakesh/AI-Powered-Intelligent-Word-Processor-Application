@@ -361,7 +361,8 @@ uses the generated PDF so the printout matches the export exactly.
 
 | Symptom | Fix |
 |---|---|
-| “CSRF verification failed” at sign-in | Add the exact browser origin (scheme, host, port) to `DJANGO_CSRF_TRUSTED_ORIGINS`. |
+| Sign-in returns 403 / “Origin checking failed” | Make sure you run the current `nginx` image (it forwards the port in the Host header). If another proxy sits in front of Nginx, add the exact browser origin (scheme, host, port), e.g. `http://192.168.1.247:8080`, to `DJANGO_CSRF_TRUSTED_ORIGINS`. |
+| “Bad Request (400)” | Add the server’s host name or IP (without port) to `DJANGO_ALLOWED_HOSTS`. |
 | Status bar shows “AI (HTTP mode)” | The WebSocket is blocked: check that `/ws/` reaches the backend through any proxy in front of Nginx. The editor keeps working over HTTP meanwhile. |
 | “AI endpoints must be on the local network” | Use a private IP, `localhost` or a Docker service name for the LLM URL. |
 | Expand/Translate are locked | Configure a local LLM (or LibreTranslate for translation) in Administration. |
