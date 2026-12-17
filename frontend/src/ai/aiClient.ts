@@ -31,6 +31,8 @@ interface Pending {
   channel: string;
   timer: ReturnType<typeof setTimeout>;
   abort?: AbortController;
+  /** Sends the same request over REST; used when the socket drops while the request is in flight. */
+  rest: (signal: AbortSignal) => Promise<unknown>;
 }
 
 type BusyListener = (busy: number) => void;
@@ -69,15 +71,11 @@ export class AIClient {
     this.ws.onmessage = (event) => this.handleMessage(event.data);
     this.ws.onclose = () => {
       this.setStatus("offline");
-      // Requests in flight over the socket are retried through REST by their callers.
+      // Requests in flight over the socket are sent again over REST, so a dropped connection (server
+      // restart, proxy timeout) does not surface as an error. Their overall timeout keeps running.
       for (const [id, p] of this.pending) {
-        if (!p.abort) {
-          clearTimeout(p.timer);
-          p.reject(new AIRequestError("connection lost", "connection_lost"));
-          this.pending.delete(id);
-        }
+        if (!p.abort) this.sendRest(id, p);
       }
-      this.emitBusy();
       this.scheduleReconnect();
     };
     this.ws.onerror = () => this.ws?.close();
@@ -170,35 +168,39 @@ export class AIClient {
           reject(new AIRequestError("The AI service did not respond in time.", "timeout"));
         }
       }, timeoutMs);
-      const entry: Pending = { resolve: resolve as (d: unknown) => void, reject, channel, timer };
+      const entry: Pending = { resolve: resolve as (d: unknown) => void, reject, channel, timer, rest };
       this.pending.set(id, entry);
       this.channels.set(channel, id);
       this.emitBusy();
       if (useSocket) {
         this.ws!.send(JSON.stringify({ id, type, payload: { ...payload, channel } }));
       } else {
-        const abort = new AbortController();
-        entry.abort = abort;
-        rest(abort.signal)
-          .then((data) => {
-            if (!this.pending.has(id)) return;
-            clearTimeout(timer);
-            this.pending.delete(id);
-            if (this.channels.get(channel) === id) this.channels.delete(channel);
-            this.emitBusy();
-            resolve(data);
-          })
-          .catch((err) => {
-            if (!this.pending.has(id)) return;
-            clearTimeout(timer);
-            this.pending.delete(id);
-            if (this.channels.get(channel) === id) this.channels.delete(channel);
-            this.emitBusy();
-            const data = err?.response?.data;
-            reject(new AIRequestError(data?.detail || err?.message || "AI request failed", data?.code || "ai_error"));
-          });
+        this.sendRest(id, entry);
       }
     });
+  }
+
+  private sendRest(id: string, entry: Pending) {
+    const abort = new AbortController();
+    entry.abort = abort;
+    const finish = () => {
+      clearTimeout(entry.timer);
+      this.pending.delete(id);
+      if (this.channels.get(entry.channel) === id) this.channels.delete(entry.channel);
+      this.emitBusy();
+    };
+    entry.rest(abort.signal)
+      .then((data) => {
+        if (this.pending.get(id) !== entry) return;
+        finish();
+        entry.resolve(data);
+      })
+      .catch((err) => {
+        if (this.pending.get(id) !== entry) return;
+        finish();
+        const data = err?.response?.data;
+        entry.reject(new AIRequestError(data?.detail || err?.message || "AI request failed", data?.code || "ai_error"));
+      });
   }
 
   analyze(blocks: { id: string; text: string; kind: string; complete: boolean }[], context: string, documentId?: string) {
