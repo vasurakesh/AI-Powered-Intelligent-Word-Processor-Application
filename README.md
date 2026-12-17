@@ -190,8 +190,9 @@ administrator sign-in. Useful options:
 | `--demo` | Load demo users and sample documents |
 | `--no-start` | Load images and write `.env` only |
 
-**Upgrading:** unpack the new package next to the old one, copy the old `.env` into the new folder and
-run `sudo ./install.sh` again. Documents stay in the Docker volumes (project name `wordai`). Take a
+**Upgrading:** unpack the new package next to the old one and run `sudo ./install.sh` in the new folder.
+It finds the `.env` of the earlier install in a sibling folder and reuses it (the database password must
+stay the same); if it cannot find one it stops and asks you to copy it, rather than creating new passwords. Documents stay in the Docker volumes (project name `wordai`). Take a
 backup first with `./scripts/backup.sh`.
 
 The older two-step scripts still work: `./scripts/offline-bundle.sh` (images only) on the connected
