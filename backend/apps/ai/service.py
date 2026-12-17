@@ -64,7 +64,7 @@ def build_llm(app: ApplicationSettings) -> LLMProvider | None:
         return None
     return cls(LLMConfig(provider=app.ai_provider, model=app.ai_model, base_url=base, api_key=app.get_api_key(),
                          temperature=app.ai_temperature, max_tokens=app.ai_max_output_tokens,
-                         timeout=float(app.ai_timeout_seconds)))
+                         timeout=float(app.ai_timeout_seconds), context_chars=app.ai_max_context_chars))
 
 
 @dataclass
