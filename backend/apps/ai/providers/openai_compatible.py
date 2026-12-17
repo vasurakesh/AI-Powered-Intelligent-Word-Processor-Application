@@ -3,7 +3,7 @@ from __future__ import annotations
 import httpx
 
 from ..netguard import validate_local_endpoint
-from .base import LLMProvider, ProviderError
+from .base import LLMProvider, ProviderError, strip_thinking
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -45,7 +45,7 @@ class OpenAICompatibleProvider(LLMProvider):
             raise ProviderError(f"AI server returned HTTP {response.status_code}: {response.text[:200]}")
         data = response.json()
         try:
-            return data["choices"][0]["message"]["content"] or ""
+            return strip_thinking(data["choices"][0]["message"]["content"] or "")
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected response format from the AI server.") from exc
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 
@@ -35,3 +36,11 @@ class LLMProvider:
 
     def list_models(self) -> list[str]:
         return []
+
+
+# Reasoning models wrap a chain of thought in <think>...</think>; only the answer belongs in the document.
+_THINK_BLOCK = re.compile(r"<think>.*?(</think>|$)\s*", re.DOTALL | re.IGNORECASE)
+
+
+def strip_thinking(text: str) -> str:
+    return _THINK_BLOCK.sub("", text or "").strip() if "<think>" in (text or "").lower() else (text or "")
