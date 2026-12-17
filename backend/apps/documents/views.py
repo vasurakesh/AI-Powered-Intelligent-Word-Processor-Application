@@ -248,6 +248,10 @@ class DocumentViewSet(viewsets.ViewSet):
         if version is None:
             return Response({"detail": "Version not found."}, status=status.HTTP_404_NOT_FOUND)
         doc = services.restore_version(doc, version, request.user)
+        # Anyone co-editing reloads the restored content instead of overwriting it with theirs.
+        from apps.collab.consumers import reset_room
+
+        reset_room(doc.pk, by=request.user.username)
         log_event(AuditLog.Action.VERSION_RESTORED, request=request, obj=doc,
                   description=f"Restored version {version.version_number} of '{doc.name}'")
         return Response(DocumentDetailSerializer(self._base_queryset().get(pk=doc.pk), context={"request": request}).data)

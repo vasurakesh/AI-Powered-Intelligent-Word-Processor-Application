@@ -74,6 +74,14 @@ documents, search, sharing with view/edit permission, metadata (owner, dates, si
 configurable autosave, version history with preview and restore, conflict detection when two people
 edit the same document.
 
+**Real-time co-editing** – everyone the document is shared with (edit permission) can type in it at the
+same time, Google Docs style: changes appear for the others as they type, each person's cursor and
+selection is shown with their name, avatars in the top bar show who is in the document, and undo only
+undoes your own changes. Page layout, headers and footers are shared too. People with view permission
+watch the edits live. If the connection drops, edits are kept and merged when it returns; if live
+editing is unavailable the document opens for single-person editing as before. Built on Yjs (CRDT)
+over the existing WebSocket endpoint; nothing leaves the server.
+
 **Administration** – AI provider/model/endpoint/local server URL/API key/temperature/context size/
 timeouts, feature toggles, debounce intervals, upload size, autosave interval, version retention,
 user management (roles Administrator and Normal User), audit log browser and AI usage statistics.
@@ -83,7 +91,7 @@ user management (roles Administrator and Normal User), audit log browser and AI 
 ```
 Browser ── Nginx (edge, :80) ─┬─ /            → frontend   (React SPA served by Nginx)
                               ├─ /api/        → backend    (Django REST Framework, ASGI/uvicorn)
-                              ├─ /ws/         → backend    (Django Channels WebSocket: real-time AI)
+                              ├─ /ws/         → backend    (Django Channels WebSocket: real-time AI, co-editing)
                               └─ /django-admin/            (Django admin)
 backend ── PostgreSQL (documents, users, versions, audit logs)
         ── Redis (cache, WebSocket channel layer, Celery broker)
@@ -108,6 +116,7 @@ backend/
   apps/documents/    DocumentMaster, DocumentContent, DocumentVersion, DocumentSharing, assets, API
   apps/docio/        DOCX import/export, PDF export
   apps/ai/           engines (n-gram, spelling, grammar, assistant), providers, WebSocket consumer, AIRequestLog
+  apps/collab/       real-time co-editing: Yjs sync WebSocket (y-websocket protocol), shared state in Redis
   apps/audit/        AuditLog and API
   apps/common/       ApplicationSettings (admin settings), health checks, encryption
   samples/           sample documents loaded by `manage.py seed_demo`
@@ -116,6 +125,7 @@ frontend/src/
   editor/            editor page, ribbon, dialogs, AI panel, Tiptap extensions, hooks
   pages/             login, documents dashboard, profile, administration
   api/, ai/          REST client and WebSocket AI client
+  collab/            co-editing session (Yjs + y-websocket) and presence avatars
 nginx/               edge reverse proxy
 scripts/             backup, restore, offline image bundle, load test
 samples/             sample .docx files for upload tests

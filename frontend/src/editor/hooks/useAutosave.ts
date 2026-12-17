@@ -10,6 +10,8 @@ interface Options {
   documentId: string;
   initialRevision: number;
   canEdit: boolean;
+  /** Co-editing: everyone saves the same shared content, so saves skip the revision check. */
+  collaborative?: boolean;
   intervalSeconds: number;
   getLayout: () => Layout;
   onConflict: (message: string) => void;
@@ -53,7 +55,8 @@ export function useAutosave(editor: Editor | null, opts: Options) {
     const run = (async () => {
       try {
         const result = await documentsApi.save(optsRef.current.documentId, {
-          html, layout: optsRef.current.getLayout(), base_revision: force ? null : revision.current, manual, force,
+          html, layout: optsRef.current.getLayout(), base_revision: force || optsRef.current.collaborative ? null : revision.current,
+          manual, force: force || Boolean(optsRef.current.collaborative),
         });
         revision.current = result.revision;
         setLastSaved(new Date(result.modified_at));

@@ -1,6 +1,8 @@
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { yUndoPluginKey } from "@tiptap/y-tiptap";
+import type { YMapEvent } from "yjs";
 import { aiClient } from "../ai/aiClient";
 import { errorMessage } from "../api/client";
 import { documentsApi } from "../api/endpoints";
@@ -12,6 +14,8 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { downloadFile } from "../utils/download";
 import { relativeTime } from "../utils/format";
+import { CollabPresence } from "../collab/CollabPresence";
+import { CollabSession, userColor, type CollabUser } from "../collab/collabSession";
 import { fontStack, normalizeLayout, pageMetrics, PAGE_GAP_PX, renderHeaderFooter } from "../utils/layout";
 import { AIPanel, type AIRequest } from "./AIPanel";
 import {
@@ -41,12 +45,40 @@ export default function EditorPage() {
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const { user } = useAuth();
+  const { notify } = useToast();
+  // undefined while connecting; null when editing alone (co-editing server unreachable, or a viewer
+  // opening a document nobody is editing).
+  const [collab, setCollab] = useState<Collab | null | undefined>(undefined);
   useEffect(() => {
     if (!id) return;
     setDoc(null);
     setLoadError("");
     documentsApi.get(id, true).then(setDoc).catch((e) => setLoadError(errorMessage(e, "Unable to open the document.")));
   }, [id, reloadKey]);
+
+  const userName = user ? (user.full_display_name || user.display_name || user.username) : "";
+  const userId = user?.id;
+  const username = user?.username ?? "";
+  useEffect(() => {
+    if (!doc || userId === undefined) return;
+    setCollab(undefined);
+    if (doc.is_deleted || typeof WebSocket === "undefined") { setCollab(null); return; }
+    const self: CollabUser = { name: userName, color: userColor(userId) };
+    const session = new CollabSession(doc.id, self);
+    let active = true;
+    session.join().then((result) => {
+      if (!active) return;
+      if (result === "viewer-empty") { session.destroy(); setCollab(null); return; }
+      setCollab({ session, user: self, username, seed: result === "seed" });
+    }).catch(() => {
+      if (!active) return;
+      session.destroy();
+      setCollab(null);
+      notify("Live co-editing is not available right now, so you are editing on your own.", "warning", 6000);
+    });
+    return () => { active = false; session.destroy(); };
+  }, [doc, userId, userName, username, notify]);
   if (loadError) {
     return (
       <div className="container py-5 text-center">
@@ -56,11 +88,14 @@ export default function EditorPage() {
       </div>
     );
   }
-  if (!doc) return <div className="d-flex vh-100 align-items-center justify-content-center"><Spinner label="Opening document…" /></div>;
-  return <DocumentEditor key={`${doc.id}-${reloadKey}`} doc={doc} reload={() => setReloadKey((k) => k + 1)} />;
+  if (!doc || collab === undefined) return <div className="d-flex vh-100 align-items-center justify-content-center"><Spinner label="Opening document…" /></div>;
+  return <DocumentEditor key={`${doc.id}-${reloadKey}-${collab ? "live" : "solo"}`} doc={doc} collab={collab}
+    reload={() => setReloadKey((k) => k + 1)} />;
 }
 
-function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => void }) {
+interface Collab { session: CollabSession; user: CollabUser; username: string; seed: boolean; }
+
+function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: Collab | null; reload: () => void }) {
   const navigate = useNavigate();
   const { notify } = useToast();
   const { settings, config, updateSettings } = useAuth();
@@ -90,11 +125,13 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
     onPagesChange: setPages,
     onHeaderFooterClick: (part) => { if (canEdit) { setHfPart(part); setDialog(part); } },
     onIssueClick,
-  }), [onIssueClick, canEdit]);
+    collaboration: collab ? { session: collab.session, user: collab.user } : undefined,
+  }), [onIssueClick, canEdit, collab]);
 
   const editor = useEditor({
     extensions,
-    content: doc.html || "<p></p>",
+    // With co-editing the content comes from the shared document (loaded below when this editor seeds it).
+    content: collab ? undefined : doc.html || "<p></p>",
     editable: canEdit,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
@@ -124,6 +161,7 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
     documentId: doc.id,
     initialRevision: doc.revision,
     canEdit,
+    collaborative: Boolean(collab),
     intervalSeconds: autosaveInterval,
     getLayout: () => layoutRef.current,
     onConflict: (message) => setConflict(message),
@@ -136,14 +174,47 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
   }, []);
 
   const setLayout = useCallback((patch: Partial<Layout>) => {
-    setLayoutState((prev) => {
-      const next = normalizeLayout({ ...prev, ...patch });
-      layoutRef.current = next;
-      return next;
-    });
+    const next = normalizeLayout({ ...layoutRef.current, ...patch });
+    layoutRef.current = next;
+    setLayoutState(next);
+    collab?.session.meta.set("layout", next);
     markDirty();
     requestAnimationFrame(() => editor && !editor.isDestroyed && relayout(editor.view));
-  }, [editor, markDirty]);
+  }, [editor, markDirty, collab]);
+
+  // ------------------------------------------------------- co-editing
+  useEffect(() => {
+    if (!collab || !editor) return;
+    const { session } = collab;
+    if (collab.seed) {
+      // Nobody else is editing: load the saved document into the shared one for everyone.
+      editor.commands.setContent(doc.html || "<p></p>", { emitUpdate: false });
+      session.meta.set("layout", layoutRef.current);
+      setTimeout(() => { if (!editor.isDestroyed) yUndoPluginKey.getState(editor.state)?.undoManager.clear(); }, 0);
+    }
+    const applyLayout = () => {
+      const shared = session.meta.get("layout") as Layout | undefined;
+      if (!shared) return;
+      const next = normalizeLayout(shared);
+      layoutRef.current = next;
+      setLayoutState(next);
+      requestAnimationFrame(() => !editor.isDestroyed && relayout(editor.view));
+    };
+    if (!collab.seed) applyLayout();
+    const onMeta = (event: YMapEvent<unknown>) => {
+      if (event.transaction.local || !event.keysChanged.has("layout")) return;
+      applyLayout();
+      markDirty();
+    };
+    session.meta.observe(onMeta);
+    const offControl = session.onControl((c) => {
+      if (c.t !== "reset") return;
+      if (c.by !== collab.username) notify(`${c.by || "Someone"} restored an earlier version. Loading it now.`, "info", 6000);
+      reload();
+    });
+    return () => { session.meta.unobserve(onMeta); offControl(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collab, editor]);
 
   // ------------------------------------------------------------ AI hooks
   const personalWords = useMemo(() => new Set((settings?.personal_dictionary || []).map((w) => w.toLowerCase())), [settings?.personal_dictionary]);
@@ -397,6 +468,7 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
           </span>
         </div>
         <div className="topbar-actions d-flex align-items-center gap-1">
+          {collab && <CollabPresence session={collab.session} />}
           <button className="btn btn-sm btn-light" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!stats?.canUndo}
             onClick={() => editor.chain().focus().undo().run()} data-testid="btn-undo"><i className="bi bi-arrow-counterclockwise" /></button>
           <button className="btn btn-sm btn-light" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!stats?.canRedo}
