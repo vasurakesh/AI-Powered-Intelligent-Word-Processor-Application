@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import time
 
 from asgiref.sync import sync_to_async
@@ -31,6 +32,7 @@ class AIConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4401)
             return
         self.tasks: dict[str, asyncio.Task] = {}
+        self.stops: dict[str, threading.Event] = {}
         self.window_start = time.monotonic()
         self.window_count = 0
         await self.accept()
@@ -39,6 +41,8 @@ class AIConsumer(AsyncJsonWebsocketConsumer):
     async def disconnect(self, code):
         for task in getattr(self, "tasks", {}).values():
             task.cancel()
+        for stop in getattr(self, "stops", {}).values():
+            stop.set()
 
     def _rate_limited(self) -> bool:
         now = time.monotonic()
@@ -61,6 +65,9 @@ class AIConsumer(AsyncJsonWebsocketConsumer):
             task = self.tasks.pop(channel, None)
             if task:
                 task.cancel()
+            stop = self.stops.pop(channel, None)
+            if stop:
+                stop.set()  # stops the model's streaming answer in the worker thread
             return
         if req_type not in {"analyze", "predict", "assist", "proofread"}:
             await self.send_json({"id": req_id, "type": req_type, "ok": False, "error": "Unknown request type.", "code": "invalid"})
@@ -76,13 +83,28 @@ class AIConsumer(AsyncJsonWebsocketConsumer):
             previous = self.tasks.pop(channel, None)
             if previous and not previous.done():
                 previous.cancel()
-        task = asyncio.create_task(self._run(req_id, req_type, payload))
+            old_stop = self.stops.pop(channel, None)
+            if old_stop:
+                old_stop.set()
+        stop = threading.Event()
+        self.stops[channel] = stop
+        task = asyncio.create_task(self._run(req_id, req_type, payload, stop))
         self.tasks[channel] = task
 
-    async def _run(self, req_id, req_type, payload):
+    async def _run(self, req_id, req_type, payload, stop=None):
         user = self.scope["user"]
+        loop = asyncio.get_running_loop()
+
+        def on_delta(text):
+            # Called from the worker thread while the model writes; forwards the text so far to the browser.
+            if stop is None or not stop.is_set():
+                asyncio.run_coroutine_threadsafe(
+                    self.send_json({"id": req_id, "type": req_type, "ok": True, "partial": True, "data": {"text": text}}), loop)
+
+        stream = req_type == "assist" and bool(payload.get("stream"))
         try:
-            data = await sync_to_async(_dispatch, thread_sensitive=False)(user, req_type, payload)
+            data = await sync_to_async(_dispatch, thread_sensitive=False)(user, req_type, payload,
+                                                                          on_delta if stream else None, stop)
             await self.send_json({"id": req_id, "type": req_type, "ok": True, "data": data})
         except asyncio.CancelledError:
             raise
@@ -93,7 +115,7 @@ class AIConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json({"id": req_id, "type": req_type, "ok": False, "error": "AI processing failed.", "code": "server_error"})
 
 
-def _dispatch(user, req_type, payload):
+def _dispatch(user, req_type, payload, on_delta=None, stop=None):
     from django.db import close_old_connections
 
     close_old_connections()
@@ -110,7 +132,8 @@ def _dispatch(user, req_type, payload):
                                    str(payload.get("context") or ""), bool(payload.get("completion", True)),
                                    bool(payload.get("next_words", True)), document_id=document_id)
         return service.assist(str(payload.get("operation") or ""), str(payload.get("text") or ""),
-                              payload.get("options") or {}, str(payload.get("context") or ""), document_id=document_id)
+                              payload.get("options") or {}, str(payload.get("context") or ""), document_id=document_id,
+                              on_delta=on_delta, cancelled=stop)
     finally:
         close_old_connections()
 

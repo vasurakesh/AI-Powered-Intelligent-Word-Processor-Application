@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 
 from ..netguard import validate_local_endpoint
@@ -48,6 +50,38 @@ class OpenAICompatibleProvider(LLMProvider):
             return strip_thinking(data["choices"][0]["message"]["content"] or "")
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected response format from the AI server.") from exc
+
+    def stream(self, system, prompt, max_tokens=None, temperature=None, timeout=None):
+        payload = {
+            "model": self.config.model or "local-model",
+            "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}],
+            "temperature": self.config.temperature if temperature is None else temperature,
+            "max_tokens": max_tokens or self.config.max_tokens,
+            "stream": True,
+        }
+        try:
+            with httpx.Client(timeout=timeout or self.config.timeout, trust_env=False) as client:
+                with client.stream("POST", self._url("/chat/completions"), json=payload, headers=self._headers()) as response:
+                    if response.status_code >= 400:
+                        response.read()
+                        raise ProviderError(f"AI server returned HTTP {response.status_code}: {response.text[:200]}")
+                    for line in response.iter_lines():
+                        line = line.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            return
+                        try:
+                            piece = json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
+                        except (ValueError, KeyError, IndexError, TypeError):
+                            continue
+                        if piece:
+                            yield piece
+        except httpx.TimeoutException as exc:
+            raise ProviderError("The local AI server did not respond in time.") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"Cannot reach the local AI server: {exc.__class__.__name__}") from exc
 
     def list_models(self) -> list[str]:
         try:

@@ -12,12 +12,13 @@
 #   --ollama-url URL   use an Ollama server, e.g. http://host.docker.internal:11434 (Ollama on this host)
 #                      or http://ollama:11434 (Ollama container from this package, --with-ollama build)
 #   --model NAME       model to use with --ollama-url, e.g. qwen2.5:14b
+#   --fast-model NAME  smaller model for live grammar checks and predictions, e.g. qwen3:8b
 #   --demo             load demo users and sample documents
 #   --no-start         load images and write .env only
 set -euo pipefail
 
 cd "$(dirname "$0")"
-PORT="" HTTPS_PORT_ARG="" OLLAMA_URL="" MODEL="" DEMO=false START=true
+PORT="" HTTPS_PORT_ARG="" OLLAMA_URL="" MODEL="" FAST_MODEL="" DEMO=false START=true
 hosts=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -26,9 +27,10 @@ while [ "$#" -gt 0 ]; do
     --host) hosts+=("${2:?--host needs a name}"); shift ;;
     --ollama-url) OLLAMA_URL="${2:?--ollama-url needs a URL}"; shift ;;
     --model) MODEL="${2:?--model needs a name}"; shift ;;
+    --fast-model) FAST_MODEL="${2:?--fast-model needs a name}"; shift ;;
     --demo) DEMO=true ;;
     --no-start) START=false ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) echo "Unknown option $1 (see --help)" >&2; exit 1 ;;
   esac
   shift
@@ -186,6 +188,7 @@ if [ -n "${OLLAMA_URL}" ]; then
   say "Connecting the AI to ${OLLAMA_URL}"
   args=(--provider ollama --url "${OLLAMA_URL}")
   [ -n "${MODEL}" ] && args+=(--model "${MODEL}")
+  [ -n "${FAST_MODEL}" ] && args+=(--fast-model "${FAST_MODEL}")
   docker compose exec -T backend python manage.py configure_ai "${args[@]}"
   docker compose exec -T backend python manage.py configure_ai --check \
     || echo "WARNING: the AI server did not answer. The built-in offline engines keep working; see README 'Adding a local language model'."

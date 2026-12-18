@@ -33,6 +33,8 @@ interface Pending {
   abort?: AbortController;
   /** Sends the same request over REST; used when the socket drops while the request is in flight. */
   rest: (signal: AbortSignal) => Promise<unknown>;
+  /** Receives streamed partial results (assistant answers as the model writes them). */
+  onPartial?: (data: unknown) => void;
 }
 
 type BusyListener = (busy: number) => void;
@@ -117,7 +119,7 @@ export class AIClient {
   }
 
   private handleMessage(raw: string) {
-    let msg: { id?: string; ok?: boolean; data?: unknown; error?: string; code?: string };
+    let msg: { id?: string; ok?: boolean; data?: unknown; error?: string; code?: string; partial?: boolean };
     try {
       msg = JSON.parse(raw);
     } catch {
@@ -126,6 +128,10 @@ export class AIClient {
     if (!msg.id) return;
     const p = this.pending.get(msg.id);
     if (!p) return; // cancelled or stale
+    if (msg.partial) {
+      p.onPartial?.(msg.data);
+      return;
+    }
     clearTimeout(p.timer);
     this.pending.delete(msg.id);
     if (this.channels.get(p.channel) === msg.id) this.channels.delete(p.channel);
@@ -153,7 +159,7 @@ export class AIClient {
   }
 
   private request<T>(type: "analyze" | "proofread" | "predict" | "assist", payload: Record<string, unknown>, channel: string,
-                     timeoutMs: number, rest: (signal: AbortSignal) => Promise<T>): Promise<T> {
+                     timeoutMs: number, rest: (signal: AbortSignal) => Promise<T>, onPartial?: (data: unknown) => void): Promise<T> {
     this.cancel(channel);
     const id = `r${++counter}`;
     const useSocket = this.ws !== null && this.ws.readyState === WebSocket.OPEN;
@@ -168,7 +174,7 @@ export class AIClient {
           reject(new AIRequestError("The AI service did not respond in time.", "timeout"));
         }
       }, timeoutMs);
-      const entry: Pending = { resolve: resolve as (d: unknown) => void, reject, channel, timer, rest };
+      const entry: Pending = { resolve: resolve as (d: unknown) => void, reject, channel, timer, rest, onPartial };
       this.pending.set(id, entry);
       this.channels.set(channel, id);
       this.emitBusy();
@@ -225,12 +231,16 @@ export class AIClient {
     );
   }
 
-  assist(operation: AssistOperation, text: string, options: Record<string, string>, context: string, documentId?: string) {
+  /** Assistant operation. With ``onText``, the answer is streamed: it receives the text so far as the model writes. */
+  assist(operation: AssistOperation, text: string, options: Record<string, string>, context: string, documentId?: string,
+         onText?: (textSoFar: string) => void) {
     return this.request<AssistResult>(
-      "assist", { operation, text, options, context, document_id: documentId }, "assist", 610_000,
+      "assist", { operation, text, options, context, document_id: documentId, stream: Boolean(onText) }, "assist", 610_000,
       (signal) => aiApi.assist({ operation, text, options, context, document_id: documentId }, signal),
+      onText ? (data) => onText(String((data as { text?: string })?.text ?? "")) : undefined,
     );
   }
+
 }
 
 function defaultSocketUrl() {

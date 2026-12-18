@@ -94,7 +94,7 @@ class PublicSettingsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ApplicationSettings
-        fields = ["live_proofread", "ai_provider", "ai_model", "grammar_check_enabled", "spell_check_enabled", "style_suggestions_enabled",
+        fields = ["live_proofread", "ai_provider", "ai_model", "ai_fast_model", "grammar_check_enabled", "spell_check_enabled", "style_suggestions_enabled",
                   "sentence_prediction_enabled", "next_word_prediction_enabled", "ai_assistant_enabled",
                   "ai_indicator_enabled", "ai_debounce_ms", "prediction_debounce_ms", "autosave_interval_seconds",
                   "max_upload_mb", "languages", "llm_configured", "translation_provider", "grammar_provider"]

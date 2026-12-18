@@ -538,7 +538,7 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
         <AIPanel editor={editor} open={panelOpen} onClose={togglePanel} request={aiRequest} llmAvailable={Boolean(config?.llm_configured)}
           translationAvailable={config?.translation_provider === "libretranslate"} languages={config?.languages || []} readOnly={readOnly}
           documentId={doc.id} settings={settings} onToggleSetting={toggleSetting} issuesVersion={issuesVersion}
-          liveProofread={Boolean(config?.live_proofread) && canEdit} model={config?.ai_model || ""} proofreadStatus={proofreadStatus}
+          liveProofread={Boolean(config?.live_proofread) && canEdit} model={config?.ai_fast_model || config?.ai_model || ""} proofreadStatus={proofreadStatus}
           onDismissIssue={dismissIssue} onAddToDictionary={(issue) => void addIssueToDictionary(issue)}
           onOpenPerformance={() => setDialog("performance")}
           onIssueSelect={(_issue: AIIssue, from, to) => {

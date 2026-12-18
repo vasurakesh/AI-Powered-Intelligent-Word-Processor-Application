@@ -164,6 +164,13 @@ function SettingsPanel({ section }: { section: "ai" | "features" }) {
                   {models && models.length > 0 && <div className="form-text">{models.length} model(s) available on the server.</div>}
                 </div>
                 <div className="mb-3">
+                  <label className="form-label small" htmlFor="as-fast-model">Fast model for live checks (optional)</label>
+                  <input id="as-fast-model" className="form-control" list="as-model-list" value={form.ai_fast_model ?? ""}
+                    onChange={(e) => set("ai_fast_model", e.target.value)} placeholder="Same as the model above, e.g. qwen3:8b" />
+                  <div className="form-text">A smaller model makes live grammar checking and sentence predictions faster.
+                    The main model is still used for the AI Assistant.</div>
+                </div>
+                <div className="mb-3">
                   <label className="form-label small" htmlFor="as-key">API key {form.has_api_key && <span className="badge text-bg-success ms-1">stored</span>}</label>
                   <input id="as-key" type="password" autoComplete="off" className="form-control" value={apiKey} placeholder={form.has_api_key ? "Leave empty to keep the stored key" : "Optional"} onChange={(e) => setApiKey(e.target.value)} />
                   <div className="form-text">Stored encrypted on the server and never sent to browsers.</div>

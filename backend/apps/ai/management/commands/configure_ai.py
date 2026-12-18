@@ -2,6 +2,7 @@
 
     python manage.py configure_ai                                   # show current settings
     python manage.py configure_ai --provider ollama --model llama3.2:3b
+    python manage.py configure_ai --fast-model qwen3:8b             # smaller model for live checks ("" = main model)
     python manage.py configure_ai --provider openai_compatible --url http://llm:8080/v1 --model local
     python manage.py configure_ai --provider builtin                # offline engines only
     python manage.py configure_ai --check                           # test the connection
@@ -21,6 +22,8 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--provider", choices=[c for c, _ in ApplicationSettings.AIProvider.choices])
         parser.add_argument("--model", help="Model name, e.g. llama3.2:3b")
+        parser.add_argument("--fast-model", help="Smaller model for live proofreading and predictions, e.g. qwen3:8b "
+                                                 "(empty string = use the main model)")
         parser.add_argument("--url", help="Server URL (Ollama: http://ollama:11434; OpenAI-compatible: http://host:port/v1)")
         parser.add_argument("--prediction-source", choices=["auto", "ngram", "llm"])
         parser.add_argument("--timeout", type=int, help="Seconds to wait for the model (CPU-only servers need more)")
@@ -36,6 +39,9 @@ class Command(BaseCommand):
         if opts["model"] is not None:
             app.ai_model = opts["model"].strip()
             changed.append("ai_model")
+        if opts["fast_model"] is not None:
+            app.ai_fast_model = opts["fast_model"].strip()
+            changed.append("ai_fast_model")
         if opts["url"]:
             try:
                 validate_local_endpoint(opts["url"])
@@ -60,6 +66,7 @@ class Command(BaseCommand):
         url = app.ai_api_endpoint if app.ai_provider == ApplicationSettings.AIProvider.OPENAI_COMPATIBLE else app.ai_local_server_url
         self.stdout.write(f"Provider:   {app.ai_provider}")
         self.stdout.write(f"Model:      {app.ai_model or '-'}")
+        self.stdout.write(f"Fast model: {app.ai_fast_model or '(same as model)'}")
         self.stdout.write(f"Server URL: {url or '-'}")
         self.stdout.write(f"Timeout:    {app.ai_timeout_seconds}s   Prediction source: {app.prediction_source}")
 

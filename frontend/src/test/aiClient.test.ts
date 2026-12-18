@@ -33,4 +33,23 @@ describe("AIClient", () => {
     client.disconnect();
     vi.unstubAllGlobals();
   });
+
+  it("streams assistant text before the final answer", async () => {
+    vi.stubGlobal("WebSocket", FakeSocket);
+    const client = new AIClient("ws://test/ws/ai/");
+    client.connect();
+    await new Promise((r) => setTimeout(r, 1));
+    const seen: string[] = [];
+    const promise = client.assist("improve", "make it better", {}, "", undefined, (t) => seen.push(t));
+    const sent = JSON.parse(FakeSocket.last.sent[0]);
+    expect(sent.payload.stream).toBe(true);
+    const reply = (m: object) => FakeSocket.last.onmessage?.({ data: JSON.stringify({ id: sent.id, type: "assist", ok: true, ...m }) });
+    reply({ partial: true, data: { text: "Make" } });
+    reply({ partial: true, data: { text: "Make it" } });
+    reply({ data: { result: "Make it better.", provider: "ollama", operation: "improve" } });
+    await expect(promise).resolves.toMatchObject({ result: "Make it better." });
+    expect(seen).toEqual(["Make", "Make it"]);
+    client.disconnect();
+    vi.unstubAllGlobals();
+  });
 });

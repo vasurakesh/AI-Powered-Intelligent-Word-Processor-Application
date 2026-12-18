@@ -92,6 +92,7 @@ export function AIPanel({ editor, open, onClose, request, llmAvailable, translat
   const [language, setLanguage] = useState(languages.find((l) => l !== "English") || "Hindi");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AssistResult | null>(null);
+  const [streamText, setStreamText] = useState("");
   const [error, setError] = useState("");
   const [source, setSource] = useState<{ from: number; to: number; text: string; scope: Scope } | null>(null);
   const lastNonce = useRef(0);
@@ -139,8 +140,9 @@ export function AIPanel({ editor, open, onClose, request, llmAvailable, translat
     setBusy(true);
     setError("");
     setResult(null);
+    setStreamText("");
     try {
-      const res = await aiClient.assist(op, range.text, options, contextFor(range), documentId);
+      const res = await aiClient.assist(op, range.text, options, contextFor(range), documentId, setStreamText);
       setResult(res);
       if (res.notice) notify(res.notice, "warning", 7000);
     } catch (e) {
@@ -148,6 +150,7 @@ export function AIPanel({ editor, open, onClose, request, llmAvailable, translat
       setError(e instanceof AIRequestError ? e.message : "The AI assistant failed. Please try again.");
     } finally {
       setBusy(false);
+      setStreamText("");
     }
   };
 
@@ -281,6 +284,12 @@ export function AIPanel({ editor, open, onClose, request, llmAvailable, translat
             {busy ? <><span className="spinner-border spinner-border-sm me-2" />Working…</> : <><i className={`bi bi-${current.icon} me-1`} />{current.label}</>}
           </button>
           {busy && <button className="btn btn-link btn-sm w-100" onClick={() => { aiClient.cancel("assist"); setBusy(false); }}>Cancel</button>}
+          {busy && streamText && (
+            <div className="ai-result mt-3" data-testid="ai-stream" aria-live="polite">
+              <div className="small text-body-secondary"><span className="spinner-grow spinner-grow-sm me-1" style={{ width: 8, height: 8 }} />Writing…</div>
+              <div className="ai-result-text">{streamText}<span className="ai-caret" /></div>
+            </div>
+          )}
           {error && <div className="alert alert-warning small mt-2 mb-0" role="alert" data-testid="ai-error">{error}</div>}
           {result && (
             <div className="ai-result mt-3" data-testid="ai-result">
