@@ -5,7 +5,7 @@ import { yUndoPluginKey } from "@tiptap/y-tiptap";
 import type { YMapEvent } from "yjs";
 import { aiClient } from "../ai/aiClient";
 import { errorMessage } from "../api/client";
-import { documentsApi } from "../api/endpoints";
+import { documentsApi, templatesApi } from "../api/endpoints";
 import type { AIIssue, AssistOperation, DocumentDetail, Layout, NextWord, UserSettings } from "../api/types";
 import { Logo, UserMenu } from "../components/AppNavbar";
 import { Dropdown } from "../components/Dropdown";
@@ -95,6 +95,13 @@ export default function EditorPage() {
 
 interface Collab { session: CollabSession; user: CollabUser; username: string; seed: boolean; }
 
+type ViewMode = "page" | "normal";
+const VIEW_MODE_KEY = "wp-view-mode";
+
+function readViewMode(): ViewMode {
+  try { return localStorage.getItem(VIEW_MODE_KEY) === "normal" ? "normal" : "page"; } catch { return "page"; }
+}
+
 function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: Collab | null; reload: () => void }) {
   const navigate = useNavigate();
   const { notify } = useToast();
@@ -116,6 +123,9 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
   const [conflict, setConflict] = useState<string | null>(null);
   const [warningsOpen, setWarningsOpen] = useState(doc.import_warnings.length > 0 && doc.current_version <= 1);
   const [issuesVersion, setIssuesVersion] = useState(0);
+  const [viewMode, setViewModeState] = useState<ViewMode>(readViewMode);
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
   const readOnly = doc.permission === "view";
   const canEdit = !readOnly;
 
@@ -125,6 +135,7 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
     onPagesChange: setPages,
     onHeaderFooterClick: (part) => { if (canEdit) { setHfPart(part); setDialog(part); } },
     onIssueClick,
+    isPageView: () => viewModeRef.current === "page",
     collaboration: collab ? { session: collab.session, user: collab.user } : undefined,
   }), [onIssueClick, canEdit, collab]);
 
@@ -153,6 +164,36 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
       },
     },
   });
+
+  // Put the cursor in the document as soon as it opens, so the user can start typing without clicking first.
+  useEffect(() => {
+    if (!editor || !canEdit) return;
+    const frame = requestAnimationFrame(() => {
+      if (editor.isDestroyed || editor.isFocused) return;
+      editor.commands.focus("start", { scrollIntoView: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, canEdit]);
+
+  const setViewMode = useCallback((mode: ViewMode) => {
+    setViewModeState(mode);
+    viewModeRef.current = mode;
+    try { localStorage.setItem(VIEW_MODE_KEY, mode); } catch { /* private mode */ }
+    requestAnimationFrame(() => editor && !editor.isDestroyed && relayout(editor.view));
+  }, [editor]);
+
+  // A click on the page outside the text (margins, below the last line) places the cursor at the nearest text,
+  // as in Word, instead of doing nothing.
+  const placeCaretFromPage = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!editor || e.target !== e.currentTarget || e.button !== 0) return;
+    e.preventDefault();
+    const rect = editor.view.dom.getBoundingClientRect();
+    const left = Math.min(Math.max(e.clientX, rect.left + 2), rect.right - 2);
+    const top = Math.min(Math.max(e.clientY, rect.top + 2), rect.bottom - 2);
+    const hit = editor.view.posAtCoords({ left, top });
+    if (hit) editor.chain().focus().setTextSelection(hit.pos).run();
+    else editor.commands.focus(e.clientY < rect.top ? "start" : "end");
+  }, [editor]);
 
   // ------------------------------------------------------------ autosave
   // 0 in the user's preferences turns autosave off; empty uses the administrator's default.
@@ -423,7 +464,8 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
   if (!editor) return null;
   const m = pageMetrics(layout);
   const font = layout.defaultFont || { family: "Calibri", size: 11 };
-  const totalHeight = pages * m.heightPx + (pages - 1) * PAGE_GAP_PX;
+  const pageView = viewMode === "page";
+  const totalHeight = pageView ? pages * m.heightPx + (pages - 1) * PAGE_GAP_PX : m.heightPx;
   const st = STATUS_LABEL[status];
   const showIndicator = (config?.ai_indicator_enabled ?? true) && (settings?.show_ai_indicator ?? true);
   const firstHeader = renderHeaderFooter(layout.header, 1, pages)
@@ -442,6 +484,7 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
       <FileAction icon="folder2-open" label="Open" onClick={() => navigate("/")} />
       <FileAction icon="save" label="Save" disabled={!canEdit} onClick={() => save(true)} />
       <FileAction icon="files" label="Save As" onClick={() => setDialog("saveAs")} />
+      <FileAction icon="file-earmark-richtext" label="Save as template" onClick={() => setDialog("saveTemplate")} />
       <FileAction icon="input-cursor-text" label="Rename" disabled={doc.permission === "view"} onClick={() => setDialog("rename")} />
       <FileAction icon="file-earmark-word" label="Download .docx" onClick={() => download("docx")} />
       <FileAction icon="file-earmark-pdf" label="Export PDF" onClick={() => download("pdf")} />
@@ -492,7 +535,7 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
       </header>
 
       <Ribbon editor={editor} layout={layout} setLayout={setLayout} languages={config?.languages || []}
-        llmAvailable={Boolean(config?.llm_configured)} readOnly={readOnly} fileMenu={fileMenu}
+        llmAvailable={Boolean(config?.llm_configured)} readOnly={readOnly} fileMenu={fileMenu} viewMode={viewMode} onViewMode={setViewMode}
         actions={{
           openDialog: (n) => { if (n === "header" || n === "footer") setHfPart(n); setDialog(n); },
           runAI, insertImageFile: (f) => void insertImage(f), checkDocument, suggestAllAsTrackedChanges,
@@ -504,23 +547,23 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
           if (e.target === e.currentTarget) { e.preventDefault(); editor.commands.focus("end"); }
         }}>
           <div className="page-zoom" style={{ zoom: zoom / 100 }}>
-            <div className="page-stack" style={{
-              width: m.widthPx, minHeight: totalHeight, paddingTop: m.marginTop, paddingBottom: m.marginBottom,
+            <div className={`page-stack ${pageView ? "" : "normal-view"}`} data-testid="page-stack" onMouseDown={placeCaretFromPage} style={{
+              width: m.widthPx, minHeight: totalHeight, paddingTop: pageView ? m.marginTop : 48, paddingBottom: pageView ? m.marginBottom : 96,
               paddingLeft: m.marginLeft, paddingRight: m.marginRight, fontFamily: fontStack(font.family), fontSize: `${font.size}pt`,
               ["--page-height" as string]: `${m.heightPx}px`, ["--page-gap" as string]: `${PAGE_GAP_PX}px`,
             }}>
-              <div className="wp-first-header" style={{ height: m.marginTop, left: m.marginLeft, right: m.marginRight }}
+              {pageView && <div className="wp-first-header" style={{ height: m.marginTop, left: m.marginLeft, right: m.marginRight }}
                 onDoubleClick={() => { if (canEdit) { setHfPart("header"); setDialog("header"); } }}>
                 <div className="wp-hf-content" dangerouslySetInnerHTML={{ __html: firstHeader }} />
-              </div>
+              </div>}
               <div className={layout.columns > 1 ? "wp-columns" : undefined}
                 style={layout.columns > 1 ? { columnCount: layout.columns, columnGap: "12mm" } : undefined}>
                 <EditorContent editor={editor} />
               </div>
-              <div className="wp-last-footer" style={{ height: m.marginBottom, left: m.marginLeft, right: m.marginRight }}
+              {pageView && <div className="wp-last-footer" style={{ height: m.marginBottom, left: m.marginLeft, right: m.marginRight }}
                 onDoubleClick={() => { if (canEdit) { setHfPart("footer"); setDialog("footer"); } }}>
                 <div className="wp-hf-content" dangerouslySetInnerHTML={{ __html: lastFooter }} />
-              </div>
+              </div>}
             </div>
           </div>
         </div>
@@ -550,6 +593,12 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
           </span>
         )}
         <span className="ms-auto d-flex align-items-center gap-2">
+          <span className="btn-group btn-group-sm view-switch" role="group" aria-label="View">
+            <button className={`btn btn-sm btn-link p-0 px-1 text-reset ${pageView ? "active" : ""}`} title="Print layout" aria-pressed={pageView}
+              onClick={() => setViewMode("page")}><i className="bi bi-file-earmark-text" /></button>
+            <button className={`btn btn-sm btn-link p-0 px-1 text-reset ${pageView ? "" : "active"}`} title="Normal view (no page breaks)" aria-pressed={!pageView}
+              onClick={() => setViewMode("normal")}><i className="bi bi-text-paragraph" /></button>
+          </span>
           <button className="btn btn-sm btn-link p-0 text-reset" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(50, z - 10))}><i className="bi bi-dash" /></button>
           <input type="range" min={50} max={200} step={10} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zoom" style={{ width: 100 }} />
           <button className="btn btn-sm btn-link p-0 text-reset" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(200, z + 10))}><i className="bi bi-plus" /></button>
@@ -576,6 +625,11 @@ function DocumentEditor({ doc, collab, reload }: { doc: DocumentDetail; collab: 
       <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} documentId={doc.id} permission={doc.permission} />
       <NamePromptDialog open={dialog === "rename"} onClose={() => setDialog(null)} title="Rename document" initial={name} confirmLabel="Rename" onSubmit={rename} />
       <NamePromptDialog open={dialog === "saveAs"} onClose={() => setDialog(null)} title="Save As" initial={`${name} (copy)`} confirmLabel="Save" onSubmit={saveAs} />
+      <NamePromptDialog open={dialog === "saveTemplate"} onClose={() => setDialog(null)} title="Save as template" initial={name}
+        confirmLabel="Save template" onSubmit={async (templateName) => {
+          await templatesApi.saveFromDocument({ name: templateName, html: editor.getHTML(), layout: layoutRef.current });
+          notify(`Saved as template “${templateName}”. It is now under “Start a new document”.`, "success");
+        }} />
       <ImagePropsDialog open={dialog === "imageProps"} onClose={() => setDialog(null)} editor={editor} />
       <FindReplaceDialog open={dialog === "find"} onClose={() => setDialog(null)} editor={editor} />
       <ImportWarningsDialog open={warningsOpen} onClose={() => setWarningsOpen(false)} warnings={doc.import_warnings} />

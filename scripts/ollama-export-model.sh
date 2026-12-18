@@ -33,6 +33,6 @@ label="$(printf '%s-' "$@" | tr ':/' '__' | sed 's/-$//')"
 OUT="dist/ollama-models-${label}.tar.gz"
 echo "Packing models into ${OUT} ..."
 docker exec "${NAME}" tar -C /root/.ollama -czf - models > "${OUT}"
-sha256sum "${OUT}" > "${OUT}.sha256"
+(cd dist && sha256sum "$(basename "${OUT}")" > "$(basename "${OUT}").sha256")
 printf '%s\n' "$@" > "${OUT%.tar.gz}.models"
 echo "Done: ${OUT} ($(du -h "${OUT}" | cut -f1))"

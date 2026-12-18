@@ -12,3 +12,4 @@ frontend/coverage/
 .DS_Store
 backups/
 *.tsbuildinfo
+/dist/

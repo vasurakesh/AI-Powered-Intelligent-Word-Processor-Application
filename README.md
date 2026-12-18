@@ -160,26 +160,54 @@ curl http://localhost/api/health/ready/
 
 ## Installing on an offline (air-gapped) server
 
-The server never needs internet access. Images are built on any machine that has internet access and
-carried over.
+The server never needs internet access. Everything is packed into **one file** on a machine that has
+internet access (Linux or WSL with Docker and the compose plugin), then installed with one command.
 
-On a connected machine:
+**1. On the connected machine**
 
 ```bash
 git clone <this repository> && cd AI-Powered-Intelligent-Word-Processor-Application
-cp .env.example .env               # only IMAGE_PREFIX / IMAGE_TAG matter here
-./scripts/offline-bundle.sh        # add --with-ollama --with-languagetool --with-libretranslate as needed
+./scripts/offline-build.sh                          # application only
+./scripts/offline-build.sh --model qwen2.5:14b      # optional: also pack an Ollama model
 ```
 
-This writes `dist/wordai-images-<tag>.tar.gz`. Copy it, together with the repository folder
-(or at least `docker-compose.yml`, `.env.example`, `nginx/`, and `scripts/`), to the offline server
-by USB drive or internal file share. Then on the offline server:
+This writes `dist/wordai-offline-<version>.tar.gz` and its `.sha256`. Other options:
+`--with-ollama` (Ollama container, for servers without Ollama), `--with-languagetool`,
+`--with-libretranslate`.
+
+**2. Copy** both files to the offline server (USB drive, internal file share or `scp` inside the LAN).
+
+**3. On the offline server** (needs Docker Engine and the compose plugin, installed from offline packages)
 
 ```bash
-./scripts/offline-load.sh dist/wordai-images-1.0.0.tar.gz   # loads images, creates .env on first run
-nano .env                                                   # set the CHANGE ME values
-docker compose up -d --no-build --pull never
+sha256sum -c wordai-offline-1.0.0.tar.gz.sha256
+tar -xzf wordai-offline-1.0.0.tar.gz
+cd wordai-offline-1.0.0
+sudo ./install.sh --port 8088
 ```
+
+`install.sh` checks the copy, loads the images, creates `.env` with generated secrets and an
+administrator password, adds the server's host name and IP addresses to the allowed hosts, refuses a
+port that is already taken, starts the stack, waits until it is healthy and prints the address and the
+administrator sign-in. Useful options:
+
+| Option | Meaning |
+|---|---|
+| `--port 8088` | Host port for the web site |
+| `--host wordai.intranet` | Extra host name users type in the browser (repeatable) |
+| `--ollama-url http://host.docker.internal:11434 --model qwen2.5:14b` | Use the Ollama service already running on this server |
+| `--ollama-url http://ollama:11434 --model llama3.1:8b` | Use the Ollama container from a `--with-ollama` package |
+| `--demo` | Load demo users and sample documents |
+| `--no-start` | Load images and write `.env` only |
+
+**Upgrading:** unpack the new package next to the old one and run `sudo ./install.sh` in the new folder.
+It finds the `.env` of the earlier install in a sibling folder and reuses it (the database password must
+stay the same); if it cannot find one it stops and asks you to copy it, rather than creating new passwords. Documents stay in the Docker volumes (project name `wordai`). Take a
+backup first with `./scripts/backup.sh`.
+
+The older two-step scripts still work: `./scripts/offline-bundle.sh` (images only) on the connected
+machine and `./scripts/offline-load.sh dist/wordai-images-<tag>.tar.gz` next to a copy of the
+repository on the server.
 
 Everything the browser needs (JavaScript, CSS, fonts, icons) is served by the server itself, and the
 Content-Security-Policy set by Nginx blocks any external resource. AI endpoints are validated to be on

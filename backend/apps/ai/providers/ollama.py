@@ -5,7 +5,13 @@ import os
 import httpx
 
 from ..netguard import validate_local_endpoint
-from .base import LLMProvider, ProviderError
+from .base import LLMProvider, ProviderError, strip_thinking
+
+
+# Reasoning ("thinking") models first write a long hidden chain of thought, which makes grammar fixes and
+# rewrites slow enough to time out. Thinking is switched off for these families; any <think> block that
+# still comes back is removed from the answer.
+THINKING_FAMILIES = ("qwen3", "deepseek-r1", "magistral", "cogito")
 
 
 class OllamaProvider(LLMProvider):
@@ -40,11 +46,18 @@ class OllamaProvider(LLMProvider):
         }
         if stop:
             payload["options"]["stop"] = stop
+        if self.config.model.lower().split("/")[-1].startswith(THINKING_FAMILIES):
+            payload["think"] = False
         try:
             with httpx.Client(timeout=timeout or self.config.timeout, trust_env=False) as client:
                 response = client.post(self._url("/api/chat"), json=payload)
+                if response.status_code == 400 and "think" in payload and "think" in response.text.lower():
+                    # Older Ollama, or a variant of the family that cannot think: ask again without the flag.
+                    payload.pop("think")
+                    response = client.post(self._url("/api/chat"), json=payload)
         except httpx.TimeoutException as exc:
-            raise ProviderError("The local AI server did not respond in time.") from exc
+            raise ProviderError("The local AI server did not respond in time. A larger model or a busy GPU may "
+                                "need a longer timeout (Administration > AI providers).") from exc
         except httpx.HTTPError as exc:
             raise ProviderError(f"Cannot reach the local AI server: {exc.__class__.__name__}") from exc
         if response.status_code == 404:
@@ -53,7 +66,7 @@ class OllamaProvider(LLMProvider):
         if response.status_code >= 400:
             raise ProviderError(f"Ollama returned HTTP {response.status_code}: {response.text[:200]}")
         data = response.json()
-        return (data.get("message") or {}).get("content", "")
+        return strip_thinking((data.get("message") or {}).get("content", ""))
 
     def list_models(self) -> list[str]:
         try:
