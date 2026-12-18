@@ -9,6 +9,7 @@ import { ConfirmDialog, Spinner } from "../components/Modal";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { NamePromptDialog } from "../editor/dialogs/Dialogs";
+import { TemplateGallery } from "../components/TemplateGallery";
 import { downloadFile } from "../utils/download";
 import { formatBytes, formatDate } from "../utils/format";
 
@@ -17,14 +18,6 @@ const SCOPES: { key: DocScope; label: string; icon: string }[] = [
   { key: "mine", label: "My documents", icon: "folder" },
   { key: "shared", label: "Shared with me", icon: "people" },
   { key: "trash", label: "Trash", icon: "trash" },
-];
-
-const TEMPLATES: { name: string; icon: string; html: string }[] = [
-  { name: "Blank document", icon: "file-earmark", html: "<p></p>" },
-  { name: "Business letter", icon: "envelope-paper", html: "<p>[Your organisation]<br>[Address]</p><p>[Date]</p><p>[Recipient name]<br>[Recipient address]</p><p><strong>Subject: [Subject]</strong></p><p>Dear [Name],</p><p>I am writing to </p><p>Yours sincerely,</p><p>[Your name]<br>[Designation]</p>" },
-  { name: "Meeting minutes", icon: "journal-text", html: "<h1>Minutes of the Meeting</h1><p><strong>Date:</strong> <br><strong>Venue:</strong> <br><strong>Chaired by:</strong> </p><h2>Attendees</h2><ul><li><p></p></li></ul><h2>Agenda</h2><ol><li><p></p></li></ol><h2>Discussion</h2><p></p><h2>Action items</h2><table><tbody><tr><th><p>Action</p></th><th><p>Owner</p></th><th><p>Due date</p></th></tr><tr><td><p></p></td><td><p></p></td><td><p></p></td></tr></tbody></table>" },
-  { name: "Report", icon: "file-earmark-bar-graph", html: "<h1>Report Title</h1><p><em>Prepared by [Name], [Department]</em></p><h2>1. Executive summary</h2><p></p><h2>2. Background</h2><p></p><h2>3. Findings</h2><p></p><h2>4. Recommendations</h2><p></p><h2>5. Conclusion</h2><p></p>" },
-  { name: "Circular / office order", icon: "megaphone", html: "<p style=\"text-align: center\"><strong>OFFICE CIRCULAR</strong></p><p>No.: ____________ &emsp;&emsp;&emsp;&emsp; Date: ____________</p><p><strong>Subject: </strong></p><p>All departments are requested to </p><p>This issues with the approval of the competent authority.</p><p style=\"text-align: right\">(Signature)<br>Designation</p>" },
 ];
 
 export default function DashboardPage() {
@@ -64,15 +57,6 @@ export default function DashboardPage() {
     // An empty "Recent" list on first visit is unhelpful; show all documents instead.
     if (scope === "recent" && data && data.count === 0 && !query && page === 1) setScope("mine");
   }, [scope, data, query, page]);
-
-  const create = async (template = TEMPLATES[0]) => {
-    try {
-      const doc = await documentsApi.create({ name: template.name === "Blank document" ? "Untitled document" : template.name, html: template.html });
-      navigate(`/documents/${doc.id}`);
-    } catch (e) {
-      notify(errorMessage(e), "danger");
-    }
-  };
 
   const upload = async (file: File) => {
     const max = (config?.max_upload_mb ?? 25) * 1024 * 1024;
@@ -115,14 +99,7 @@ export default function DashboardPage() {
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} data-testid="upload-input" />
             </div>
           </div>
-          <div className="d-flex gap-3 overflow-auto pb-1">
-            {TEMPLATES.map((t) => (
-              <button key={t.name} className="template-card" onClick={() => create(t)} data-testid={`template-${t.name}`}>
-                <div className="template-thumb"><i className={`bi bi-${t.icon}`} /></div>
-                <div className="small mt-1">{t.name}</div>
-              </button>
-            ))}
-          </div>
+          <TemplateGallery />
         </div>
       </section>
       <main className="container-xl py-3 flex-grow-1"

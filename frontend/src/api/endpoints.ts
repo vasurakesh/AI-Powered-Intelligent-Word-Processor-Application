@@ -1,6 +1,6 @@
 import { api } from "./client";
 import type {
-  AdminSettings, AssistOperation, AssistResult, AuditEntry, CommentThread, DocComment, DocumentDetail, DocumentSummary, Layout, Paginated,
+  AdminSettings, AssistOperation, DocTemplate, AssistResult, AuditEntry, CommentThread, DocComment, DocumentDetail, DocumentSummary, Layout, Paginated,
   Prediction, PublicConfig, SaveResult, SessionInfo, Share, User, UserSettings, Version, AIIssue,
 } from "./types";
 
@@ -83,6 +83,23 @@ export const documentsApi = {
     api.patch<CommentThread | DocComment>(`/documents/${id}/comments/${commentId}/`, data).then((r) => r.data),
   deleteComment: (id: string, commentId: string) => api.delete(`/documents/${id}/comments/${commentId}/`),
   downloadUrl: (id: string, format: "docx" | "pdf" | "html" | "txt") => `/api/documents/${id}/download/?format=${format}`,
+};
+
+export const templatesApi = {
+  list: () => api.get<DocTemplate[]>("/templates/").then((r) => r.data),
+  upload: (file: File, name: string, shared: boolean) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("name", name);
+    form.append("shared", shared ? "true" : "false");
+    return api.post<DocTemplate>("/templates/upload/", form).then((r) => r.data);
+  },
+  saveFromDocument: (data: { name: string; html: string; layout?: Layout; shared?: boolean; description?: string }) =>
+    api.post<DocTemplate>("/templates/", data).then((r) => r.data),
+  update: (id: string, data: Partial<Pick<DocTemplate, "name" | "description" | "shared">>) =>
+    api.patch<DocTemplate>(`/templates/${id}/`, data).then((r) => r.data),
+  remove: (id: string) => api.delete(`/templates/${id}/`),
+  use: (id: string, name?: string) => api.post<DocumentDetail>(`/templates/${id}/use/`, { name }).then((r) => r.data),
 };
 
 export const aiApi = {

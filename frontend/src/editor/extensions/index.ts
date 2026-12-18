@@ -24,6 +24,8 @@ export interface EditorExtensionOptions {
   onHeaderFooterClick: (part: "header" | "footer") => void;
   onIssueClick: (click: IssueClick) => void;
   paginate?: boolean;
+  /** false shows the continuous "Normal" view: same line breaks, no page boundaries. */
+  isPageView?: () => boolean;
 }
 
 /** Rich-text formatting extensions shared by the main editor and the header/footer editor. */
@@ -70,6 +72,7 @@ export function editorExtensions(options: EditorExtensionOptions): AnyExtension[
       getLayout: options.getLayout,
       onPagesChange: options.onPagesChange,
       onHeaderFooterClick: options.onHeaderFooterClick,
+      isPageView: options.isPageView ?? (() => true),
     }));
   }
   return list;

@@ -12,20 +12,25 @@ import { PAGE_GAP_PX, pageMetrics, renderHeaderFooter } from "../../utils/layout
  * widget is inserted before it. The widget fills the rest of the page, draws the
  * footer of that page, the grey gap, and the header of the next page, so every
  * page has the exact physical size of the chosen paper. Hard page breaks force a
- * new page. Measuring is throttled with requestAnimationFrame so typing stays fast
- * even in long documents.
+ * new page. Tables taller than the remaining space are split between rows: the
+ * gap is then rendered as a table row so the table continues on the next page.
+ * Measuring is throttled with requestAnimationFrame so typing stays fast even in
+ * long documents.
  */
 
 export interface PaginationOptions {
   getLayout: () => Layout;
   onPagesChange: (pages: number) => void;
   onHeaderFooterClick: (part: "header" | "footer") => void;
+  /** In the continuous Normal view pages are still counted, but no page gaps are drawn. */
+  isPageView: () => boolean;
 }
 
 interface Break {
   pos: number;
   fill: number;
   page: number; // page number that ends at this break
+  tableColumns?: number; // set when the break falls between two rows of a table
 }
 
 interface PaginationState {
@@ -47,7 +52,18 @@ function headerFooterHtml(layout: Layout, part: "header" | "footer", page: numbe
   return html;
 }
 
-function gapWidget(view: EditorView, br: Break, pages: number, options: PaginationOptions) {
+function gapWidget(view: EditorView, br: Break, pages: number, options: PaginationOptions): HTMLElement {
+  if (br.tableColumns) {
+    // Inside a table the gap must itself be a row; the inner gap spans the whole page width.
+    const row = document.createElement("tr");
+    row.className = "wp-table-gap";
+    row.contentEditable = "false";
+    const cell = document.createElement("td");
+    cell.colSpan = br.tableColumns;
+    cell.appendChild(gapWidget(view, { ...br, tableColumns: undefined }, pages, options));
+    row.appendChild(cell);
+    return row;
+  }
   const layout = options.getLayout();
   const m = pageMetrics(layout);
   const el = document.createElement("div");
@@ -90,6 +106,48 @@ function measure(view: EditorView, layout: Layout): { breaks: Break[]; pages: nu
     }
     const style = window.getComputedStyle(dom);
     const height = (dom.offsetHeight + parseFloat(style.marginTop || "0") + parseFloat(style.marginBottom || "0")) / columns;
+    if (node.type.name === "table" && columns === 1 && (forceBreak || used + height > capacity + 0.5)) {
+      // Split the table between rows instead of pushing it whole to the next page or letting it overflow.
+      const tableEl = (dom.matches("table") ? dom : dom.querySelector("table")) as HTMLElement | null;
+      const tableStyle = tableEl ? window.getComputedStyle(tableEl) : style;
+      const marginTop = parseFloat(style.marginTop || "0") + (tableEl !== dom ? parseFloat(tableStyle.marginTop || "0") : 0);
+      const marginBottom = parseFloat(style.marginBottom || "0") + (tableEl !== dom ? parseFloat(tableStyle.marginBottom || "0") : 0);
+      let tableColumns = 0;
+      node.firstChild?.forEach((cell) => { tableColumns += Number(cell.attrs.colspan) || 1; });
+      tableColumns = Math.max(1, tableColumns);
+      if (forceBreak) {
+        breaks.push({ pos: offset, fill: Math.max(0, capacity - used), page });
+        page += 1;
+        used = 0;
+        forceBreak = false;
+      }
+      used += marginTop;
+      let first = true;
+      node.forEach((_row, rowOffset) => {
+        const rowPos = offset + 1 + rowOffset;
+        const rowDom = view.nodeDOM(rowPos) as HTMLElement | null;
+        const rowHeight = rowDom instanceof HTMLElement ? rowDom.offsetHeight : 0;
+        if (used > 0 && used + rowHeight > capacity + 0.5) {
+          if (first) {
+            // Not even the first row fits: start the whole table on the next page.
+            breaks.push({ pos: offset, fill: Math.max(0, capacity - (used - marginTop)), page });
+            used = marginTop;
+          } else {
+            breaks.push({ pos: rowPos, fill: Math.max(0, capacity - used), page, tableColumns });
+            used = 0;
+          }
+          page += 1;
+        }
+        used += rowHeight;
+        while (used > capacity + 0.5 && rowHeight > capacity) { // a single row taller than a page
+          used -= capacity;
+          page += 1;
+        }
+        first = false;
+      });
+      used += marginBottom;
+      return;
+    }
     if (forceBreak || (used > 0 && used + height > capacity + 0.5)) {
       breaks.push({ pos: offset, fill: Math.max(0, capacity - used), page });
       page += 1;
@@ -113,7 +171,8 @@ function measure(view: EditorView, layout: Layout): { breaks: Break[]; pages: nu
 
 function sameBreaks(a: Break[], b: Break[]) {
   if (a.length !== b.length) return false;
-  return a.every((x, i) => x.pos === b[i].pos && Math.abs(x.fill - b[i].fill) < 1 && x.page === b[i].page);
+  return a.every((x, i) => x.pos === b[i].pos && Math.abs(x.fill - b[i].fill) < 1 && x.page === b[i].page
+    && x.tableColumns === b[i].tableColumns);
 }
 
 export const Pagination = Extension.create<PaginationOptions>({
@@ -124,6 +183,7 @@ export const Pagination = Extension.create<PaginationOptions>({
       getLayout: () => { throw new Error("getLayout not configured"); },
       onPagesChange: () => undefined,
       onHeaderFooterClick: () => undefined,
+      isPageView: () => true,
     };
   },
 
@@ -146,10 +206,10 @@ export const Pagination = Extension.create<PaginationOptions>({
         props: {
           decorations(state) {
             const s = paginationKey.getState(state);
-            if (!s || !s.breaks.length) return null;
+            if (!s || !s.breaks.length || !options.isPageView()) return null;
             const decos = s.breaks.map((br) =>
               Decoration.widget(br.pos, (view) => gapWidget(view, br, s.pages, options), {
-                side: -1, key: `pg-${br.page}-${Math.round(br.fill)}-${s.pages}-${s.version}`, ignoreSelection: true,
+                side: -1, key: `pg-${br.page}-${Math.round(br.fill)}-${s.pages}-${s.version}-${br.tableColumns ?? 0}`, ignoreSelection: true,
               }));
             return DecorationSet.create(state.doc, decos);
           },

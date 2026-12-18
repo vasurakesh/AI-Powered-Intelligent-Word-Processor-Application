@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "channels",
     "apps.common",
     "apps.accounts",
+    "apps.doctemplates",
     "apps.audit",
     "apps.documents",
     "apps.docio",
@@ -179,7 +180,9 @@ if REDIS_URL:
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {"hosts": [REDIS_URL]},
+            # redis-py 8 times out socket reads after 5 s by default, the same as channels-redis's blocking
+            # receive, which dropped every idle WebSocket (AI and co-editing) every few seconds.
+            "CONFIG": {"hosts": [{"address": REDIS_URL, "socket_timeout": 30}]},
         }
     }
 else:

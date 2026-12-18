@@ -8,7 +8,7 @@ import { ColorPicker, RibbonButton, RibbonGroup } from "./controls";
 
 export type DialogName =
   | "link" | "image" | "table" | "symbol" | "header" | "footer" | "pageNumbers" | "margins" | "paragraph"
-  | "wordCount" | "versions" | "share" | "saveAs" | "rename" | "imageProps" | "find";
+  | "wordCount" | "versions" | "share" | "saveAs" | "rename" | "imageProps" | "find" | "saveTemplate";
 
 export interface RibbonActions {
   openDialog: (name: DialogName) => void;
@@ -40,10 +40,12 @@ interface RibbonProps {
   llmAvailable: boolean;
   readOnly: boolean;
   fileMenu: React.ReactNode;
+  viewMode: "page" | "normal";
+  onViewMode: (mode: "page" | "normal") => void;
   commentsOpen?: boolean;
 }
 
-export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvailable, readOnly, fileMenu, commentsOpen }: RibbonProps) {
+export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvailable, readOnly, fileMenu, viewMode, onViewMode, commentsOpen }: RibbonProps) {
   const [tab, setTab] = useState<Tab>("Home");
   const fileInput = useRef<HTMLInputElement>(null);
   const s = useEditorState({
@@ -311,6 +313,12 @@ export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvail
                   onMouseDown={(e) => e.preventDefault()} onClick={() => chain().setLineHeight(v).run()}>{v}</button>
               ))}
             </div>
+          </RibbonGroup>
+          <RibbonGroup title="View">
+            <RibbonButton large icon="file-earmark-text" label="Print layout" title="Print layout: separate pages as they will print"
+              active={viewMode === "page"} onClick={() => onViewMode("page")} testId="view-page" />
+            <RibbonButton large icon="text-paragraph" label="Normal" title="Normal: one continuous document without page breaks"
+              active={viewMode === "normal"} onClick={() => onViewMode("normal")} testId="view-normal" />
           </RibbonGroup>
         </>)}
 
