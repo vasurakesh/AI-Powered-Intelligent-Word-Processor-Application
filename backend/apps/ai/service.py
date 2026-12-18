@@ -26,7 +26,7 @@ from .engines.ngram import BOS, combined_model
 from .engines.spelling import check_spelling, is_known
 from .engines.text_utils import SENTENCE_END, split_sentences, tokenize
 from .models import AIRequestLog
-from .providers.base import LLMConfig, LLMProvider, ProviderError
+from .providers.base import LLMConfig, LLMProvider, ProviderError, VisibleText, strip_thinking
 from .providers.ollama import OllamaProvider
 from .providers.openai_compatible import OpenAICompatibleProvider
 
@@ -39,6 +39,31 @@ MAX_BLOCK_CHARS = 20_000
 LIVE_LLM_GRAMMAR = {"auto", "llm"}
 PROOFREAD_RUN_CHARS = 1200
 PROOFREAD_VERSION = "1"
+# Lower temperatures keep corrections faithful; creative operations use the administrator's setting.
+ASSIST_TEMPERATURE = {"correct_grammar": 0.0, "translate": 0.1, "summarize": 0.2, "professional": 0.2, "simplify": 0.2,
+                      "change_tone": 0.3, "explain": 0.3}
+LONG_OUTPUT_OPERATIONS = {"expand", "continue", "translate", "rewrite", "improve", "professional", "correct_grammar",
+                          "change_tone", "simplify"}
+# Operations that transform text paragraph by paragraph: long inputs are sent in chunks so the answer is never cut
+# off by the output limit and the first paragraphs appear quickly.
+CHUNKED_OPERATIONS = {"correct_grammar", "improve", "rewrite", "professional", "simplify", "translate", "change_tone"}
+ASSIST_CHUNK_CHARS = 2500
+
+
+def split_for_assist(text: str, limit: int = ASSIST_CHUNK_CHARS) -> tuple[list[str], str]:
+    """Split long text at paragraph boundaries into chunks of at most ``limit`` characters (a single longer
+    paragraph stays whole). Returns the chunks and the separator to join the results with."""
+    if len(text) <= limit:
+        return [text], ""
+    sep = "\n\n" if re.search(r"\n\s*\n", text) else "\n"
+    paragraphs = [p.strip() for p in (re.split(r"\n\s*\n", text) if sep == "\n\n" else text.split("\n"))]
+    chunks: list[str] = []
+    for para in filter(None, paragraphs):
+        if chunks and len(chunks[-1]) + len(sep) + len(para) <= limit:
+            chunks[-1] += sep + para
+        else:
+            chunks.append(para)
+    return chunks or [text], sep
 
 
 class AIError(Exception):
@@ -55,7 +80,8 @@ def _hash(*parts) -> str:
     return h.hexdigest()
 
 
-def build_llm(app: ApplicationSettings) -> LLMProvider | None:
+def build_llm(app: ApplicationSettings, fast: bool = False) -> LLMProvider | None:
+    """The configured local model. ``fast`` picks the smaller model for live checks and predictions, if set."""
     if app.ai_provider == ApplicationSettings.AIProvider.OLLAMA:
         base = app.ai_local_server_url or dj_settings.APP_DEFAULTS["AI_LOCAL_SERVER_URL"]
         cls = OllamaProvider
@@ -66,7 +92,8 @@ def build_llm(app: ApplicationSettings) -> LLMProvider | None:
         return None
     if not base:
         return None
-    return cls(LLMConfig(provider=app.ai_provider, model=app.ai_model, base_url=base, api_key=app.get_api_key(),
+    model = (app.ai_fast_model or app.ai_model) if fast else app.ai_model
+    return cls(LLMConfig(provider=app.ai_provider, model=model, base_url=base, api_key=app.get_api_key(),
                          temperature=app.ai_temperature, max_tokens=app.ai_max_output_tokens,
                          timeout=float(app.ai_timeout_seconds), context_chars=app.ai_max_context_chars))
 
@@ -113,6 +140,7 @@ class AIService:
         self.app = app_settings or ApplicationSettings.load()
         self.uctx = user_context(user)
         self._llm = None
+        self._fast_llm = None
 
     # ------------------------------------------------------------ helpers
     @property
@@ -121,12 +149,21 @@ class AIService:
             self._llm = build_llm(self.app)
         return self._llm
 
+    @property
+    def fast_llm(self) -> LLMProvider | None:
+        """Smaller model for latency-sensitive work (live proofreading, sentence completion)."""
+        if not self.app.ai_fast_model:
+            return self.llm
+        if self._fast_llm is None:
+            self._fast_llm = build_llm(self.app, fast=True)
+        return self._fast_llm
+
     def _log(self, request_type, operation="", provider="", success=True, latency_ms=0, input_chars=0, output_chars=0,
-             cached=False, error="", document_id=None):
+             cached=False, error="", document_id=None, model=None):
         try:
             AIRequestLog.objects.create(
                 user_id=self.uctx.user_id, request_type=request_type, operation=operation[:40], provider=provider[:40],
-                model=(self.app.ai_model if provider in {"ollama", "openai_compatible"} else "")[:200],
+                model=(model or (self.app.ai_model if provider in {"ollama", "openai_compatible"} else ""))[:200],
                 document_id=document_id, input_chars=input_chars, output_chars=output_chars, latency_ms=int(latency_ms),
                 success=success, cached=cached, error_message=error[:500])
         except Exception:  # pragma: no cover
@@ -264,7 +301,7 @@ class AIService:
         per_sentence: dict[int, list[dict]] = {}
         keys = {}
         for idx, span in enumerate(spans):
-            keys[idx] = "ai:pf:" + _hash(PROOFREAD_VERSION, app.ai_provider, app.ai_model, span.text)
+            keys[idx] = "ai:pf:" + _hash(PROOFREAD_VERSION, app.ai_provider, self.fast_llm.config.model, span.text)
             cached = cache.get(keys[idx])
             if cached is not None:
                 per_sentence[idx] = cached
@@ -283,18 +320,20 @@ class AIService:
             run_text = text[run_start:run_end]
             start = time.perf_counter()
             try:
-                raw = self.llm.complete(prompts.SYSTEM_PROOFREAD,
+                raw = self.fast_llm.complete(prompts.SYSTEM_PROOFREAD,
                                         prompts.proofread_prompt(run_text, text[max(0, run_start - 400):run_start]),
                                         max_tokens=min(2048, int(len(run_text) / 2.2) + 300), temperature=0,
                                         timeout=min(float(app.ai_timeout_seconds), 120.0), json_mode=True)
             except ProviderError as exc:
                 self._log(AIRequestLog.RequestType.ANALYZE, "proofread", app.ai_provider, False,
-                          (time.perf_counter() - start) * 1000, len(run_text), error=str(exc), document_id=document_id)
+                          (time.perf_counter() - start) * 1000, len(run_text), error=str(exc), document_id=document_id,
+                          model=self.fast_llm.config.model)
                 error = str(exc)
                 break
             corrected, rewrites = parse_response(raw, run_text)
             self._log(AIRequestLog.RequestType.ANALYZE, "proofread", app.ai_provider, True,
-                      (time.perf_counter() - start) * 1000, len(run_text), len(corrected), document_id=document_id)
+                      (time.perf_counter() - start) * 1000, len(run_text), len(corrected), document_id=document_id,
+                      model=self.fast_llm.config.model)
             found = diff_issues(run_text, corrected, is_known) + rewrite_issues(run_text, rewrites)
             for idx in run:
                 s_start, s_end = spans[idx].start - run_start, spans[idx].end - run_start
@@ -338,7 +377,7 @@ class AIService:
             return result
         context = context[-app.ai_max_context_chars:]
         key = "ai:pr:" + _hash(before[-400:], context[-1500:], want_completion, want_next_words, app.prediction_source,
-                               app.ai_provider, app.ai_model, u.user_id)
+                               app.ai_provider, app.ai_model, app.ai_fast_model, u.user_id)
         cached = cache.get(key)
         if cached is not None:
             return cached
@@ -395,7 +434,7 @@ class AIService:
             start = time.perf_counter()
             try:
                 timeout = min(float(app.ai_timeout_seconds), 12.0)
-                raw = self.llm.complete(prompts.SYSTEM_COMPLETION,
+                raw = self.fast_llm.complete(prompts.SYSTEM_COMPLETION,
                                         prompts.completion_prompt(before[-1500:], context[-2500:], alternatives=3),
                                         max_tokens=80, temperature=min(app.ai_temperature + 0.2, 1.0), timeout=timeout,
                                         stop=["\n\n"])
@@ -464,7 +503,10 @@ class AIService:
         return options
 
     # ------------------------------------------------------------- assist
-    def assist(self, operation: str, text: str, options: dict | None = None, context: str = "", document_id=None) -> dict:
+    def assist(self, operation: str, text: str, options: dict | None = None, context: str = "", document_id=None,
+               on_delta=None, cancelled=None) -> dict:
+        """Run an assistant operation. ``on_delta(text_so_far)`` receives the answer while the model writes it;
+        setting the ``cancelled`` event stops a streaming answer."""
         if not self.app.ai_assistant_enabled:
             raise AIError("The AI assistant has been disabled by the administrator.", "disabled")
         if operation not in ASSIST_OPERATIONS:
@@ -501,16 +543,7 @@ class AIService:
                                                        timeout=self.app.ai_timeout_seconds)
             elif self.llm is not None:
                 provider_name = self.app.ai_provider
-                max_tokens = self.app.ai_max_output_tokens
-                if operation in {"expand", "continue", "translate", "rewrite", "improve", "professional", "correct_grammar",
-                                 "change_tone", "simplify"}:
-                    max_tokens = max(max_tokens, min(4096, int(len(text) / 3) + 200))
-                result = self.llm.complete(prompts.SYSTEM_ASSISTANT,
-                                           prompts.assistant_prompt(operation, text, context, options),
-                                           max_tokens=max_tokens)
-                result = self._clean_assist_output(result)
-                if not result:
-                    raise ProviderError("The model returned an empty response.")
+                result = self._llm_assist(operation, text, context, options, on_delta, cancelled)
             else:
                 model = self._model(context)
                 result = run_builtin(operation, text, model, options)
@@ -537,6 +570,39 @@ class AIService:
                   document_id=document_id)
         return payload
 
+    def _llm_assist(self, operation: str, text: str, context: str, options: dict, on_delta=None, cancelled=None) -> str:
+        app = self.app
+        chunks, sep = split_for_assist(text) if operation in CHUNKED_OPERATIONS else ([text], "")
+        temperature = min(app.ai_temperature, ASSIST_TEMPERATURE.get(operation, app.ai_temperature))
+        outputs: list[str] = []
+        for chunk in chunks:
+            max_tokens = app.ai_max_output_tokens
+            if operation in LONG_OUTPUT_OPERATIONS:
+                max_tokens = max(max_tokens, min(4096, int(len(chunk) / 3) + 200))
+            prompt = prompts.assistant_prompt(operation, chunk, context, options)
+            if on_delta is None:
+                out = self.llm.complete(prompts.SYSTEM_ASSISTANT, prompt, max_tokens=max_tokens, temperature=temperature)
+            else:
+                done = sep.join(outputs) + (sep if outputs else "")
+                visible = VisibleText()
+                last = 0.0
+                for piece in self.llm.stream(prompts.SYSTEM_ASSISTANT, prompt, max_tokens=max_tokens, temperature=temperature):
+                    if cancelled is not None and cancelled.is_set():
+                        raise AIError("Cancelled.", "cancelled")
+                    current = visible.add(piece)
+                    now = time.monotonic()
+                    if current and now - last >= 0.1:
+                        on_delta(done + current)
+                        last = now
+                out = strip_thinking(visible.raw)
+            out = self._clean_assist_output(out)
+            if not out:
+                raise ProviderError("The model returned an empty response.")
+            outputs.append(out)
+            if on_delta is not None:
+                on_delta(sep.join(outputs))
+        return sep.join(outputs)
+
     @staticmethod
     def _clean_assist_output(text: str) -> str:
         text = text.strip()
@@ -552,6 +618,7 @@ class AIService:
         info = {
             "provider": app.ai_provider,
             "model": app.ai_model,
+            "fast_model": app.ai_fast_model or app.ai_model,
             "llm_configured": self.llm is not None,
             "grammar_provider": app.grammar_provider,
             "translation_provider": app.translation_provider,

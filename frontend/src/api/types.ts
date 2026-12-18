@@ -188,6 +188,8 @@ export interface AssistResult {
 export interface PublicConfig {
   ai_provider: string;
   ai_model: string;
+  /** Smaller model for live checks and predictions ("" = same as ai_model). */
+  ai_fast_model: string;
   grammar_check_enabled: boolean;
   spell_check_enabled: boolean;
   style_suggestions_enabled: boolean;

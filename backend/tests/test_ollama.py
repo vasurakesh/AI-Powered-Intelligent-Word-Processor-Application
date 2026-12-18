@@ -21,8 +21,10 @@ def test_host_ollama_address_is_allowed_offline():
 def test_context_window_follows_admin_setting():
     small = OllamaProvider(LLMConfig("ollama", "m", "http://ollama:11434", context_chars=4000))
     large = OllamaProvider(LLMConfig("ollama", "m", "http://ollama:11434", context_chars=60000))
-    assert small._num_ctx(512) == 4096
+    assert small._num_ctx(512) == 8192
     assert large._num_ctx(512) == 32768
+    # The same for every request size, so Ollama never reloads the model between live checks and the assistant.
+    assert small._num_ctx(4000) == small._num_ctx(50) == small._num_ctx()
 
 
 def test_chat_request_sends_num_ctx_and_keep_alive(monkeypatch):
@@ -39,7 +41,7 @@ def test_chat_request_sends_num_ctx_and_keep_alive(monkeypatch):
     provider = OllamaProvider(LLMConfig("ollama", "llama3.2:3b", "http://host.docker.internal:11434", context_chars=8000))
     assert provider.complete("system", "Improve this") == "Improved text."
     assert seen["model"] == "llama3.2:3b"
-    assert seen["options"]["num_ctx"] == 4096
+    assert seen["options"]["num_ctx"] == 8192
     assert seen["keep_alive"] == "1h"
 
 

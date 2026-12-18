@@ -36,6 +36,8 @@ class ApplicationSettings(models.Model):
     # AI provider
     ai_provider = models.CharField(max_length=30, choices=AIProvider.choices, default=AIProvider.BUILTIN)
     ai_model = models.CharField(max_length=200, blank=True)
+    ai_fast_model = models.CharField(max_length=200, blank=True, help_text="Optional smaller model for live proofreading and "
+                                     "predictions (e.g. qwen3:8b). Empty = use the main model.")
     ai_api_endpoint = models.CharField(max_length=500, blank=True, help_text="Base URL for OpenAI-compatible servers, e.g. http://llm:8080/v1")
     ai_local_server_url = models.CharField(max_length=500, blank=True, help_text="Ollama URL, e.g. http://ollama:11434")
     ai_api_key_encrypted = models.TextField(blank=True)

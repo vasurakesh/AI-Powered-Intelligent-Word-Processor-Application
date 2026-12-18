@@ -233,6 +233,20 @@ docker compose exec backend python manage.py configure_ai \
     --provider ollama --url http://host.docker.internal:11434 --model <name from ollama list> --check
 ```
 
+**Faster live checks with a second, smaller model.** Live grammar checking and sentence predictions
+run on every pause in typing, so they benefit from a smaller model, while the AI Assistant keeps the
+larger one:
+
+```bash
+docker compose exec backend python manage.py configure_ai --fast-model qwen3:8b   # "" = use the main model
+```
+
+(also under Administration › AI providers › *Fast model*, or `install.sh --fast-model qwen3:8b`). With two
+GPUs, let Ollama keep both models loaded so they never unload each other: add
+`Environment="OLLAMA_MAX_LOADED_MODELS=2"` (and optionally `Environment="OLLAMA_NUM_PARALLEL=2"`) with
+`sudo systemctl edit ollama`, then restart Ollama. Assistant answers are streamed into the panel as the
+model writes them, and long documents are processed in paragraph chunks so answers are never cut off.
+
 Notes:
 - Ollama must listen on more than `127.0.0.1`. If `ss -tlnp | grep 11434` shows `127.0.0.1:11434`, add
   `Environment="OLLAMA_HOST=0.0.0.0:11434"` with `sudo systemctl edit ollama` and restart it. If a

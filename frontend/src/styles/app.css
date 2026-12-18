@@ -295,6 +295,8 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
 .ai-op:disabled { opacity: 0.5; }
 .ai-original { max-height: 120px; overflow-y: auto; font-size: 0.8rem; border-left: 3px solid var(--bs-border-color); padding-left: 8px; color: var(--bs-secondary-color); white-space: pre-wrap; }
 .ai-result { border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 6px; background: rgba(124, 58, 237, 0.04); padding: 10px; }
+.ai-caret { display: inline-block; width: 7px; height: 1em; margin-left: 1px; vertical-align: text-bottom; background: #7c3aed; animation: ai-blink 1s steps(2) infinite; }
+@keyframes ai-blink { 50% { opacity: 0; } }
 .ai-result-text { white-space: pre-wrap; max-height: 45vh; overflow-y: auto; line-height: 1.45; }
 
 /* ------------------------------------------------- Proofread pane (Grammarly-style) */
