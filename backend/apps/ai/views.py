@@ -70,6 +70,15 @@ class StatusView(APIView):
         return Response(AIService(request.user).status())
 
 
+class SpeechStatusView(APIView):
+    """Whether offline dictation is available, and with which engine."""
+
+    def get(self, request):
+        from . import speech
+
+        return Response(speech.status())
+
+
 class AdminSettingsView(APIView):
     permission_classes = [IsAdministrator]
 

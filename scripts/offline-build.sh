@@ -2,9 +2,12 @@
 # Build ONE self-contained package for an air-gapped server. Run on a machine WITH internet access.
 #
 #   ./scripts/offline-build.sh [--with-ollama] [--with-languagetool] [--with-libretranslate] [--model NAME ...]
+#                              [--speech-model NAME]
 #
 #   --with-*       also pack those optional service images
 #   --model NAME   also pack an Ollama model (e.g. --model qwen2.5:14b); repeatable
+#   --speech-model NAME  Vosk dictation model built into the backend image (default: VOSK_MODEL in .env,
+#                  else vosk-model-small-en-in-0.4; e.g. vosk-model-en-in-0.5 for higher accuracy; none = skip)
 #
 # Output: dist/wordai-offline-<tag>.tar.gz (+ .sha256). Copy that one file to the offline server, then:
 #
@@ -25,7 +28,8 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --with-ollama|--with-languagetool|--with-libretranslate) bundle_args+=("$1") ;;
     --model) [ "$#" -ge 2 ] || { echo "--model needs a name" >&2; exit 1; }; models+=("$2"); shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --speech-model) [ "$#" -ge 2 ] || { echo "--speech-model needs a name" >&2; exit 1; }; export VOSK_MODEL="$2" SPEECH_MODEL_OVERRIDE="$2"; shift ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "Unknown option $1" >&2; exit 1 ;;
   esac
   shift

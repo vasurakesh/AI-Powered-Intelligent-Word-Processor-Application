@@ -351,3 +351,27 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
 /* Page gap rendered between two rows of a table that continues on the next page. */
 .wp-document tr.wp-table-gap > td { padding: 0 !important; border: 0 !important; background: transparent; }
 .wp-document .tableWrapper:has(tr.wp-table-gap), .wp-document table:has(tr.wp-table-gap) { overflow: visible; }
+
+/* ------------------------------------------------------------ voice: dictation + read aloud */
+.speech-bars {
+  position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 1040;
+  display: flex; flex-direction: column; gap: 8px; width: min(640px, calc(100vw - 24px)); pointer-events: none;
+}
+.speech-bar {
+  pointer-events: auto; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
+  border-radius: 12px; padding: 10px 12px;
+}
+.dictation-partial { min-height: 1.3em; }
+.mic-dot {
+  --level: 0; position: relative; flex: none; margin: 4px; width: 36px; height: 36px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; color: #fff; background: #6c757d;
+}
+.mic-dot.live { background: #dc3545; }
+.mic-dot.live::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid rgba(220, 53, 69, 0.45);
+  transform: scale(calc(1 + var(--level) * 0.25)); transition: transform 80ms linear;
+}
+.read-voice { max-width: 220px; }
+.wp-read-sentence { background: rgba(13, 110, 253, 0.12); border-radius: 2px; }
+.wp-read-word { background: rgba(13, 110, 253, 0.35); border-radius: 2px; }
+@media print { .speech-bars { display: none !important; } .wp-read-sentence, .wp-read-word { background: none; } }

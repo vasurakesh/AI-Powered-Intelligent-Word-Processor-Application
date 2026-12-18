@@ -3,13 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { aiClient } from "../ai/aiClient";
 import { errorMessage } from "../api/client";
-import { documentsApi, templatesApi } from "../api/endpoints";
-import type { AIIssue, AssistOperation, DocumentDetail, Layout, NextWord, UserSettings } from "../api/types";
+import { aiApi, documentsApi, templatesApi } from "../api/endpoints";
+import type { AIIssue, AssistOperation, DocumentDetail, Layout, NextWord, SpeechStatus, UserSettings } from "../api/types";
 import { Logo, UserMenu } from "../components/AppNavbar";
 import { Dropdown } from "../components/Dropdown";
 import { ConfirmDialog, Spinner } from "../components/Modal";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { DictationBar, ReadAloudBar } from "../speech/SpeechBars";
+import { useDictation } from "../speech/useDictation";
+import { useReadAloud } from "../speech/useReadAloud";
 import { downloadFile } from "../utils/download";
 import { relativeTime } from "../utils/format";
 import { fontStack, normalizeLayout, pageMetrics, PAGE_GAP_PX, renderHeaderFooter } from "../utils/layout";
@@ -224,6 +227,25 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
     },
   });
 
+  // ------------------------------------------------ voice: dictation + read aloud (both offline)
+  const [speechStatus, setSpeechStatus] = useState<SpeechStatus | null>(null);
+  useEffect(() => {
+    aiApi.speech().then(setSpeechStatus).catch(() => setSpeechStatus(null));
+  }, []);
+  const dictation = useDictation(editor, canEdit && Boolean(speechStatus?.available), speechStatus?.engine || "");
+  const reader = useReadAloud(editor);
+  const dictating = dictation.state !== "idle";
+  const toggleDictation = useCallback(() => {
+    if (!dictating) reader.stop();  // the microphone would hear the voice
+    dictation.toggle();
+  }, [dictating, dictation, reader]);
+  const toggleReadAloud = useCallback(() => {
+    if (!reader.active) dictation.stop();
+    reader.toggle();
+  }, [reader, dictation]);
+  const voiceRef = useRef({ toggleDictation, toggleReadAloud });
+  voiceRef.current = { toggleDictation, toggleReadAloud };
+
   // ------------------------------------------------------------- actions
   const insertImage = useCallback(async (file: File) => {
     if (!editor) return;
@@ -368,6 +390,11 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
   // ----------------------------------------------------- keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Word's shortcuts: Alt+` dictate, Ctrl+Alt+Space read aloud
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "`" || e.code === "Backquote")) {
+        e.preventDefault(); voiceRef.current.toggleDictation(); return;
+      }
+      if (e.altKey && (e.ctrlKey || e.metaKey) && e.code === "Space") { e.preventDefault(); voiceRef.current.toggleReadAloud(); return; }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
@@ -464,6 +491,14 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
 
       <Ribbon editor={editor} layout={layout} setLayout={setLayout} languages={config?.languages || []}
         llmAvailable={Boolean(config?.llm_configured)} readOnly={readOnly} fileMenu={fileMenu} viewMode={viewMode} onViewMode={setViewMode}
+        voice={{
+          dictating, reading: reader.active, onDictate: toggleDictation, onReadAloud: toggleReadAloud,
+          dictationAvailable: Boolean(speechStatus?.available),
+          dictationTitle: !speechStatus ? "Dictation is not available"
+            : speechStatus.available ? "Dictate with your voice (Alt+`). Speech is recognised on this server, offline."
+            : speechStatus.detail || "Dictation is not available",
+          readAloudAvailable: reader.supported,
+        }}
         actions={{
           openDialog: (n) => { if (n === "header" || n === "footer") setHfPart(n); setDialog(n); },
           runAI, insertImageFile: (f) => void insertImage(f), checkDocument, suggestAllAsTrackedChanges,
@@ -506,6 +541,11 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
               if (rect) setIssueClick({ issue, from, to, rect });
             });
           }} />
+      </div>
+
+      <div className="speech-bars">
+        <DictationBar dictation={dictation} status={speechStatus} />
+        <ReadAloudBar reader={reader} />
       </div>
 
       {/* -------------------------------------------------------- status bar */}
