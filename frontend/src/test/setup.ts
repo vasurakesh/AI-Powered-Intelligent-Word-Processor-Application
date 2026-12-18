@@ -28,3 +28,4 @@ if (!("ResizeObserver" in window)) {
     disconnect() { /* noop */ }
   };
 }
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => undefined;

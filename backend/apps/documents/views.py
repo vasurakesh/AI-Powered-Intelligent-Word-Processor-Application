@@ -20,6 +20,7 @@ from apps.docio.docx_import import DocxImportError, docx_to_html
 from apps.docio.pdf_export import html_to_pdf
 
 from . import services
+from .comments import CommentActionsMixin, open_comment_threads
 from .models import DocumentAsset, DocumentMaster, DocumentRecent, DocumentSharing, DocumentVersion
 from .serializers import (ContentSaveSerializer, DocumentCreateSerializer, DocumentDetailSerializer,
                           DocumentListSerializer, DocumentRenameSerializer, SaveAsSerializer, SharingSerializer,
@@ -50,7 +51,7 @@ def _sniff_image(data: bytes) -> str | None:
     return kind if kind in ALLOWED_IMAGE_TYPES else None
 
 
-class DocumentViewSet(viewsets.ViewSet):
+class DocumentViewSet(CommentActionsMixin, viewsets.ViewSet):
     """Document management API. All endpoints enforce ownership / sharing rules."""
 
     parser_classes = [JSONParser, MultiPartParser, FormParser]
@@ -354,7 +355,8 @@ class DocumentViewSet(viewsets.ViewSet):
         content = doc.content
         author = doc.created_by.full_display_name
         if fmt == "docx":
-            data = html_to_docx(content.html, content.layout, title=doc.name, author=author, resolve_image=self._resolver(doc))
+            data = html_to_docx(content.html, content.layout, title=doc.name, author=author, resolve_image=self._resolver(doc),
+                                comments=open_comment_threads(doc))
             response = HttpResponse(data, content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
             action_type = AuditLog.Action.DOC_DOWNLOADED
         elif fmt == "pdf":

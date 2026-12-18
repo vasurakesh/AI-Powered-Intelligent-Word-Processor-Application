@@ -9,6 +9,7 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
 import type { Layout } from "../../api/types";
 import { AIUnderline, type IssueClick } from "./AIUnderline";
+import { Comment } from "./Comment";
 import { PageBreak } from "./PageBreak";
 import { Pagination } from "./Pagination";
 import { ParagraphFormat } from "./ParagraphFormat";
@@ -61,6 +62,7 @@ export function editorExtensions(options: EditorExtensionOptions): AnyExtension[
     Insertion,
     Deletion,
     TrackChanges,
+    Comment,
     CharacterCount,
     Placeholder.configure({ placeholder: "Start typing your document…" }),
     AIUnderline.configure({ onIssueClick: options.onIssueClick }),

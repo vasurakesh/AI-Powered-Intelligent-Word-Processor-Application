@@ -85,13 +85,14 @@ class Fmt:
     """Inline formatting state."""
 
     __slots__ = ("bold", "italic", "underline", "strike", "color", "highlight", "font", "size", "sup", "sub", "code",
-                 "link", "track")
+                 "link", "track", "comments")
 
     def __init__(self):
         self.bold = self.italic = self.underline = self.strike = self.sup = self.sub = self.code = False
         self.color = self.highlight = self.font = self.link = None
         self.size = None
         self.track = None  # ("ins"|"del", author, date)
+        self.comments = ()  # ids of the review comments this text is anchored to
 
     def copy(self):
         new = Fmt()
@@ -102,8 +103,11 @@ class Fmt:
 
 class DocxExporter:
     def __init__(self, html: str, layout: dict | None, title: str = "", author: str = "",
-                 resolve_image: ImageResolver | None = None):
+                 resolve_image: ImageResolver | None = None, comments: dict | None = None):
         self.html = html or "<p></p>"
+        # Open review comments keyed by thread id: {"author", "body", "created_at", "replies": [...]}
+        self.comments = comments or {}
+        self._comment_runs: dict[str, list] = {}
         self.layout = layout or {}
         self.title = title
         self.author = author or "Word Processor"
@@ -274,10 +278,34 @@ class DocxExporter:
         self._render_blocks(root, self.doc)
         if not body.findall(qn("w:p")) and not body.findall(qn("w:tbl")):
             self.doc.add_paragraph()
+        self._add_comments()
         self._header_footer()
         out = io.BytesIO()
         self.doc.save(out)
         return out.getvalue()
+
+    # ------------------------------------------------------------- comments
+    def _note_run(self, run, fmt: Fmt):
+        for comment_id in fmt.comments:
+            self._comment_runs.setdefault(comment_id, []).append(run)
+
+    def _add_comments(self):
+        """Turn the anchored review comments into Word comments (replies become extra paragraphs)."""
+        for comment_id, runs in self._comment_runs.items():
+            thread = self.comments.get(comment_id)
+            if not thread or not runs:
+                continue
+            author = thread.get("author") or self.author
+            initials = "".join(part[0] for part in author.split()[:3]).upper() or None
+            try:
+                comment = self.doc.add_comment([runs[0], runs[-1]], text=thread.get("body", ""), author=author,
+                                               initials=initials)
+                for reply in thread.get("replies", []):
+                    para = comment.add_paragraph()
+                    para.add_run(f"{reply.get('author') or 'Reply'}: ").bold = True
+                    para.add_run(reply.get("body", ""))
+            except Exception:  # never let a comment break the export
+                continue
 
     # -------------------------------------------------------------- blocks
     def _render_blocks(self, parent_el, container, list_ctx=None):
@@ -585,6 +613,8 @@ class DocxExporter:
                 f.track = ("del", el.get("data-author") or self.author, el.get("data-date") or "")
             else:
                 f.strike = True
+        elif tag == "span" and el.get("data-comment-id") in self.comments:
+            f.comments = f.comments + (el.get("data-comment-id"),)
         elif tag == "br":
             run = p.add_run()
             run.add_break()
@@ -666,6 +696,7 @@ class DocxExporter:
             return
         run = p.add_run(text)
         self._style_run(run, fmt)
+        self._note_run(run, fmt)
 
     def _add_tracked(self, p, text: str, fmt: Fmt):
         kind, author, date = fmt.track
@@ -685,6 +716,7 @@ class DocxExporter:
         p._p.remove(run._r)
         wrapper.append(run._r)
         p._p.append(wrapper)
+        self._note_run(run, fmt)
 
     def _style_run(self, run, fmt: Fmt):
         if fmt.bold:
@@ -780,5 +812,6 @@ class DocxExporter:
 
 
 def html_to_docx(html: str, layout: dict | None = None, title: str = "", author: str = "",
-                 resolve_image: ImageResolver | None = None) -> bytes:
-    return DocxExporter(html, layout, title=title, author=author, resolve_image=resolve_image).export()
+                 resolve_image: ImageResolver | None = None, comments: dict | None = None) -> bytes:
+    return DocxExporter(html, layout, title=title, author=author, resolve_image=resolve_image,
+                        comments=comments).export()

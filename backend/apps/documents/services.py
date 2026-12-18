@@ -71,6 +71,7 @@ COMMON_ATTRS = {"style", "class", "data-type", "data-id", "data-author", "data-d
                 "data-text-align", "data-checked", "dir", "title"}
 ALLOWED_ATTRS = {tag: set(COMMON_ATTRS) for tag in ALLOWED_TAGS}
 ALLOWED_ATTRS["a"] |= {"href", "target"}
+ALLOWED_ATTRS["span"] |= {"data-comment-id"}
 ALLOWED_ATTRS["img"] |= {"src", "alt", "width", "height", "data-asset-id"}
 ALLOWED_ATTRS["td"] |= {"colspan", "rowspan", "colwidth", "data-colwidth"}
 ALLOWED_ATTRS["th"] |= {"colspan", "rowspan", "colwidth", "data-colwidth"}
@@ -83,6 +84,7 @@ ALLOWED_STYLE = {
     "margin-top", "margin-bottom", "padding-left", "text-indent", "width", "min-width", "height", "border",
     "border-collapse", "vertical-align", "list-style-type", "float", "max-width",
 }
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _JS_URL = re.compile(r"^\s*(javascript|vbscript|data):", re.IGNORECASE)
 _DATA_IMAGE = re.compile(r"^data:image/(png|jpe?g|gif|webp|bmp|svg\+xml);base64,", re.IGNORECASE)
 
@@ -93,6 +95,8 @@ def _attribute_filter(tag: str, attr: str, value: str) -> str | None:
             return value if not value.lower().startswith("data:image/svg") else None
         if _JS_URL.match(value):
             return None
+    if attr == "data-comment-id":
+        return value if _UUID.fullmatch(value) else None
     if attr == "class":
         # Only keep editor-defined class names.
         allowed = [c for c in value.split() if re.fullmatch(r"(wp|tableWrapper|ProseMirror)-?[\w-]*|column-resize-handle|selectedCell", c)]

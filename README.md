@@ -42,6 +42,12 @@ expanding and translating text.
   styles (Normal, Headings, Quote, Code), tables (insert, add/remove rows/columns, merge/split, header
   row), images (upload, paste, resize, align), links, symbols, horizontal lines, find & replace,
   word count, track changes (accept/reject), zoom, print.
+- **Comments and review notes** (Review → New Comment, Insert → Comment, or Ctrl+Alt+M): select text and
+  add a comment; reply, edit, resolve/reopen and delete in the Comments pane. Commented text is
+  highlighted and the anchor moves with the text. Anyone who can open a document can comment and
+  reply; editors and the comment's author can resolve; the author edits; the author or document owner
+  deletes. View-only users' comments quote the selected text without changing the document. Open
+  comments are exported to Word as real Word comments (replies included in the comment).
 - Top bar with document name (click to rename), save status (*Saving… / Saved / Unsaved Changes /
   Save Failed*), save, download, undo, redo, print, AI assistant, settings and profile.
 - Status bar with page count, word and character counts, page size, AI status and zoom.
@@ -500,6 +506,7 @@ Imported and exported: paragraphs and headings, fonts, sizes, colours, highlight
 underline/strike, sub/superscript, alignment, indents, spacing, bulleted and numbered lists (nested),
 tables (merged cells, shading, header rows), images, hyperlinks, page breaks, page size, orientation,
 margins, headers and footers with page numbers, tracked insertions and deletions.
+Open review comments are exported to Word; comments inside uploaded Word files are not imported yet.
 
 Not supported (reported after upload, with a visible placeholder in the document where content would
 otherwise disappear): comments, footnotes/endnotes, text boxes and shapes, charts and SmartArt,

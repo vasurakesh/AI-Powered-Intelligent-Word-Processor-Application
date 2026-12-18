@@ -27,6 +27,8 @@ export interface RibbonActions {
   insertImageFile: (file: File) => void;
   checkDocument: (kind: "spelling" | "grammar") => void;
   suggestAllAsTrackedChanges: () => void;
+  newComment: () => void;
+  toggleComments: () => void;
   copy: () => void;
   cut: () => void;
   paste: () => void;
@@ -51,10 +53,11 @@ interface RibbonProps {
   fileMenu: React.ReactNode;
   viewMode: "page" | "normal";
   onViewMode: (mode: "page" | "normal") => void;
+  commentsOpen?: boolean;
   voice: RibbonVoice;
 }
 
-export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvailable, readOnly, fileMenu, viewMode, onViewMode, voice }: RibbonProps) {
+export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvailable, readOnly, fileMenu, viewMode, onViewMode, voice, commentsOpen }: RibbonProps) {
   const [tab, setTab] = useState<Tab>("Home");
   const fileInput = useRef<HTMLInputElement>(null);
   const s = useEditorState({
@@ -237,6 +240,10 @@ export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvail
             <RibbonButton icon="link-45deg" title="Hyperlink (Ctrl+K)" label="Link" large active={s.link} disabled={disabled}
               onClick={() => actions.openDialog("link")} testId="btn-link" />
           </RibbonGroup>
+          <RibbonGroup title="Comments">
+            <RibbonButton icon="chat-left-text" title="New comment on the selected text (Ctrl+Alt+M)" label="Comment" large
+              onClick={actions.newComment} />
+          </RibbonGroup>
           <RibbonGroup title="Header & Footer">
             <RibbonButton icon="layout-text-window" title="Edit header" label="Header" large disabled={disabled} onClick={() => actions.openDialog("header")} testId="btn-header" />
             <RibbonButton icon="layout-text-window-reverse" title="Edit footer" label="Footer" large disabled={disabled} onClick={() => actions.openDialog("footer")} testId="btn-footer" />
@@ -348,6 +355,12 @@ export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvail
               disabled={!voice.readAloudAvailable} onClick={voice.onReadAloud} />
             <RibbonButton icon={voice.dictating ? "mic-fill" : "mic"} label="Dictate" large title={voice.dictationTitle}
               active={voice.dictating} disabled={disabled || !voice.dictationAvailable} onClick={voice.onDictate} />
+          </RibbonGroup>
+          <RibbonGroup title="Comments">
+            <RibbonButton icon="chat-left-text" title="New comment on the selected text (Ctrl+Alt+M)" label="New Comment" large
+              onClick={actions.newComment} testId="btn-new-comment" />
+            <RibbonButton icon="chat-square-dots" title="Show or hide the comments pane" label="Show Comments" large
+              active={commentsOpen} onClick={actions.toggleComments} testId="btn-show-comments" />
           </RibbonGroup>
           <RibbonGroup title="AI">
             <RibbonButton icon="magic" title="Turn all writing suggestions into tracked changes for review" label="AI Suggestions" large

@@ -1,7 +1,7 @@
 import { api } from "./client";
 import type {
   ProofreadResult,
-  AdminSettings, AssistOperation, DocTemplate, AssistResult, AuditEntry, DocumentDetail, DocumentSummary, Layout, Paginated,
+  AdminSettings, AssistOperation, DocTemplate, AssistResult, AuditEntry, CommentThread, DocComment, DocumentDetail, DocumentSummary, Layout, Paginated,
   Prediction, PublicConfig, SaveResult, SessionInfo, Share, User, UserSettings, Version, AIIssue, SpeechStatus,
 } from "./types";
 
@@ -75,6 +75,14 @@ export const documentsApi = {
     form.append("file", file, name);
     return api.post<{ id: string; url: string }>(`/documents/${id}/assets/`, form).then((r) => r.data);
   },
+  comments: (id: string) => api.get<CommentThread[]>(`/documents/${id}/comments/`).then((r) => r.data),
+  addComment: (id: string, body: string, quote = "") =>
+    api.post<CommentThread>(`/documents/${id}/comments/`, { body, quote }).then((r) => r.data),
+  replyComment: (id: string, commentId: string, body: string) =>
+    api.post<DocComment>(`/documents/${id}/comments/${commentId}/replies/`, { body }).then((r) => r.data),
+  updateComment: (id: string, commentId: string, data: { body?: string; resolved?: boolean }) =>
+    api.patch<CommentThread | DocComment>(`/documents/${id}/comments/${commentId}/`, data).then((r) => r.data),
+  deleteComment: (id: string, commentId: string) => api.delete(`/documents/${id}/comments/${commentId}/`),
   downloadUrl: (id: string, format: "docx" | "pdf" | "html" | "txt") => `/api/documents/${id}/download/?format=${format}`,
 };
 
