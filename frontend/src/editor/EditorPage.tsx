@@ -28,6 +28,7 @@ import { ignoreKey, useRealtimeGrammar } from "./hooks/useRealtimeGrammar";
 import { NextWordPopup } from "./NextWordPopup";
 import { Ribbon, type DialogName } from "./ribbon/Ribbon";
 import { SuggestionPopover } from "./SuggestionPopover";
+import { PerformanceDialog } from "./dialogs/PerformanceDialog";
 
 const STATUS_LABEL: Record<SaveStatus, { text: string; icon: string; cls: string }> = {
   saved: { text: "Saved", icon: "cloud-check", cls: "text-success" },
@@ -191,8 +192,9 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
   const grammarEnabled = Boolean(config && settings && (
     (config.grammar_check_enabled && settings.grammar_check_enabled) || (config.spell_check_enabled && settings.spell_check_enabled) ||
     (config.style_suggestions_enabled && settings.style_suggestions_enabled)));
-  const { reanalyze, clearCache } = useRealtimeGrammar(editor, {
+  const { reanalyze, clearCache, proofreadStatus } = useRealtimeGrammar(editor, {
     enabled: grammarEnabled, debounceMs: config?.ai_debounce_ms ?? 600, documentId: doc.id, ignored, personalWords,
+    llmProofread: Boolean(config?.live_proofread) && canEdit,
   });
   const { popup, closePopup } = usePrediction(canEdit ? editor : null, {
     completionEnabled: Boolean(config?.sentence_prediction_enabled && settings?.sentence_prediction_enabled),
@@ -325,25 +327,28 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
     setIssueClick(null);
   }, [editor, issueClick, notify]);
 
-  const ignoreIssue = useCallback(() => {
-    if (!issueClick || !editor) return;
-    setIgnored((prev) => new Set(prev).add(ignoreKey(issueClick.issue)));
-    removeIssue(editor.view, issueClick.issue.id);
+  const dismissIssue = useCallback((issue: AIIssue) => {
+    if (!editor) return;
+    setIgnored((prev) => new Set(prev).add(ignoreKey(issue)));
+    removeIssue(editor.view, issue.id);
     setIssueClick(null);
-  }, [issueClick, editor]);
+  }, [editor]);
 
-  const addToDictionary = useCallback(async () => {
-    if (!issueClick || !settings || !editor) return;
-    const word = issueClick.issue.original;
+  const addIssueToDictionary = useCallback(async (issue: AIIssue) => {
+    if (!settings || !editor) return;
+    const word = issue.original;
     try {
       await updateSettings({ personal_dictionary: [...settings.personal_dictionary, word] });
-      removeIssue(editor.view, issueClick.issue.id);
+      removeIssue(editor.view, issue.id);
       notify(`"${word}" added to your dictionary.`, "success");
     } catch (e) {
       notify(errorMessage(e), "danger");
     }
     setIssueClick(null);
-  }, [issueClick, settings, editor, updateSettings, notify]);
+  }, [settings, editor, updateSettings, notify]);
+
+  const ignoreIssue = useCallback(() => { if (issueClick) dismissIssue(issueClick.issue); }, [issueClick, dismissIssue]);
+  const addToDictionary = useCallback(() => { if (issueClick) void addIssueToDictionary(issueClick.issue); }, [issueClick, addIssueToDictionary]);
 
   const rename = useCallback(async (newName: string) => {
     const updated = await documentsApi.rename(doc.id, newName);
@@ -498,13 +503,13 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
         <AIPanel editor={editor} open={panelOpen} onClose={togglePanel} request={aiRequest} llmAvailable={Boolean(config?.llm_configured)}
           translationAvailable={config?.translation_provider === "libretranslate"} languages={config?.languages || []} readOnly={readOnly}
           documentId={doc.id} settings={settings} onToggleSetting={toggleSetting} issuesVersion={issuesVersion}
-          onIssueSelect={(issue: AIIssue, from, to) => {
-            editor.chain().focus().setTextSelection({ from, to }).scrollIntoView().run();
-            requestAnimationFrame(() => {
-              const sel = window.getSelection();
-              const rect = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
-              if (rect) setIssueClick({ issue, from, to, rect });
-            });
+          liveProofread={Boolean(config?.live_proofread) && canEdit} model={config?.ai_model || ""} proofreadStatus={proofreadStatus}
+          onDismissIssue={dismissIssue} onAddToDictionary={(issue) => void addIssueToDictionary(issue)}
+          onOpenPerformance={() => setDialog("performance")}
+          onIssueSelect={(_issue: AIIssue, from, to) => {
+            // Highlight the words in the document; the card in the panel shows the suggestion (like Grammarly).
+            editor.chain().setTextSelection({ from, to }).scrollIntoView().run();
+            setIssueClick(null);
           }} />
       </div>
 
@@ -548,6 +553,7 @@ function DocumentEditor({ doc, reload }: { doc: DocumentDetail; reload: () => vo
         <HeaderFooterDialog open onClose={() => setDialog(null)} part={hfPart} layout={layout} setLayout={setLayout} />
       )}
       <WordCountDialog open={dialog === "wordCount"} onClose={() => setDialog(null)} editor={editor} pages={pages} />
+      <PerformanceDialog open={dialog === "performance"} onClose={() => setDialog(null)} editor={editor} />
       <VersionsDialog open={dialog === "versions"} onClose={() => setDialog(null)} documentId={doc.id} canEdit={canEdit}
         onRestored={async () => { reload(); }} />
       <ShareDialog open={dialog === "share"} onClose={() => setDialog(null)} documentId={doc.id} permission={doc.permission} />

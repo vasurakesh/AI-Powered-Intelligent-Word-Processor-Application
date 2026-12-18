@@ -297,6 +297,54 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
 .ai-result { border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 6px; background: rgba(124, 58, 237, 0.04); padding: 10px; }
 .ai-result-text { white-space: pre-wrap; max-height: 45vh; overflow-y: auto; line-height: 1.45; }
 
+/* ------------------------------------------------- Proofread pane (Grammarly-style) */
+.gr-pane { display: flex; flex-direction: column; gap: 10px; }
+.gr-score { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; background: none; border: 0; padding: 2px 0; color: inherit; }
+.gr-score-value { font-weight: 700; font-size: 1.05rem; color: #0f766e; }
+.gr-score-value.ok { color: #d97706; }
+.gr-score-value.low { color: #dc2626; }
+.gr-score-bar { display: block; height: 6px; border-radius: 3px; background: var(--bs-secondary-bg); overflow: hidden; }
+.gr-score-bar > span { display: block; height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+.gr-score-bar > .good { background: #0f766e; }
+.gr-score-bar > .ok { background: #d97706; }
+.gr-score-bar > .low { background: #dc2626; }
+.gr-status { font-size: 0.76rem; line-height: 1.35; }
+.gr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gr-chip {
+  border: 1px solid var(--bs-border-color); border-radius: 999px; background: var(--bs-body-bg); color: var(--bs-body-color);
+  font-size: 0.8rem; padding: 3px 10px; display: inline-flex; align-items: center; gap: 6px;
+}
+.gr-chip:hover { border-color: #0f766e; }
+.gr-chip.active { background: var(--bs-secondary-bg); border-color: var(--bs-secondary-color); font-weight: 600; }
+.gr-chip-count { font-size: 0.7rem; min-width: 18px; height: 18px; line-height: 16px; text-align: center; border-radius: 999px; border: 1px solid var(--bs-border-color); padding: 0 4px; }
+.gr-cards { display: flex; flex-direction: column; gap: 8px; }
+.gr-card { border: 1px solid var(--bs-border-color); border-radius: 10px; background: var(--bs-body-bg); transition: box-shadow 0.15s; }
+.gr-card:hover { box-shadow: 0 1px 6px rgba(0, 0, 0, 0.08); }
+.gr-card.open { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); border-color: transparent; }
+.gr-card-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 10px 12px; color: inherit; text-align: left; min-width: 0; }
+.gr-icon { flex: 0 0 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; }
+.gr-icon-spelling { color: var(--wp-spelling); background: rgba(217, 48, 37, 0.1); }
+.gr-icon-grammar { color: var(--wp-grammar); background: rgba(26, 115, 232, 0.1); }
+.gr-icon-clarity { color: #7c3aed; background: rgba(124, 58, 237, 0.1); }
+.gr-title { font-weight: 600; font-size: 0.85rem; white-space: nowrap; }
+.gr-mini { font-size: 0.8rem; color: var(--bs-secondary-color); min-width: 0; flex: 1 1 auto; text-align: right; }
+.gr-preview { padding: 0 12px 10px 42px; font-size: 0.82rem; color: var(--bs-body-color); cursor: pointer; }
+.gr-card-body { padding: 0 12px 10px 12px; }
+.gr-snippet { font-size: 0.9rem; line-height: 1.5; }
+.gr-del { color: var(--wp-spelling); text-decoration: line-through; text-decoration-thickness: 1px; }
+.gr-del + .gr-ins, .gr-ins + .gr-del { margin-left: 3px; }
+.gr-ins { color: #0f766e; background: rgba(15, 118, 110, 0.12); text-decoration: none; font-weight: 600; border-radius: 3px; padding: 0 1px; }
+.gr-snippet mark { background: rgba(217, 48, 37, 0.15); color: inherit; }
+.gr-explain { margin-top: 6px; line-height: 1.4; }
+.gr-accept { background: #0f766e; border-color: #0f766e; padding-left: 14px; padding-right: 14px; }
+.gr-accept:hover { background: #115e59; border-color: #115e59; }
+.gr-source { font-size: 0.66rem; color: var(--bs-secondary-color); margin-top: 4px; }
+.gr-empty i { color: #0f766e; }
+.perf svg { flex: 0 0 64px; }
+.perf-h { font-size: 0.95rem; font-weight: 600; border-bottom: 1px solid var(--bs-border-color); padding-bottom: 6px; margin: 16px 0 8px; }
+.perf-grid { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px 16px; font-size: 0.88rem; }
+.perf-grid strong { color: #0f766e; text-align: right; }
+
 /* ---------------------------------------------------------------- status bar */
 .statusbar {
   display: flex; align-items: center; gap: 16px; padding: 2px 12px; font-size: 0.75rem; flex: 0 0 auto;

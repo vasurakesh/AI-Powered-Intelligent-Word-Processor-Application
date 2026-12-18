@@ -8,7 +8,7 @@ import { ColorPicker, RibbonButton, RibbonGroup } from "./controls";
 
 export type DialogName =
   | "link" | "image" | "table" | "symbol" | "header" | "footer" | "pageNumbers" | "margins" | "paragraph"
-  | "wordCount" | "versions" | "share" | "saveAs" | "rename" | "imageProps" | "find" | "saveTemplate";
+  | "wordCount" | "versions" | "share" | "saveAs" | "rename" | "imageProps" | "find" | "saveTemplate" | "performance";
 
 export interface RibbonActions {
   openDialog: (name: DialogName) => void;
@@ -320,6 +320,8 @@ export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvail
             <RibbonButton icon="spellcheck" title="Check spelling" label="Spelling" large onClick={() => actions.checkDocument("spelling")} testId="btn-spelling" />
             <RibbonButton icon="check2-square" title="Check grammar" label="Grammar" large onClick={() => actions.checkDocument("grammar")} />
             <RibbonButton icon="123" title="Word count" label="Word Count" large onClick={() => actions.openDialog("wordCount")} testId="btn-word-count" />
+            <RibbonButton icon="speedometer2" title="Writing score, readability and vocabulary" label="Performance" large
+              onClick={() => actions.openDialog("performance")} testId="btn-performance" />
           </RibbonGroup>
           <RibbonGroup title="AI">
             <RibbonButton icon="magic" title="Turn all writing suggestions into tracked changes for review" label="AI Suggestions" large

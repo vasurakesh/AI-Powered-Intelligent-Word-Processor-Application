@@ -142,11 +142,20 @@ export interface AIIssue {
   rule: string;
   original: string;
   message: string;
+  /** Short card heading, e.g. "Add an article" or "Improve your text". */
+  title?: string;
   explanation: string;
   replacements: string[];
   sentence: string;
   corrected_sentence: string;
   source: string;
+}
+
+export interface ProofreadResult {
+  id: string;
+  issues: AIIssue[];
+  /** Set when the local AI server failed; the instant checks still apply. */
+  error?: string;
 }
 
 export interface NextWord {
@@ -194,9 +203,11 @@ export interface PublicConfig {
   llm_configured: boolean;
   translation_provider: string;
   grammar_provider: string;
+  /** Live checking also runs the local language model (Grammarly-style proofreading). */
+  live_proofread?: boolean;
 }
 
-export interface AdminSettings extends Omit<PublicConfig, "languages" | "llm_configured"> {
+export interface AdminSettings extends Omit<PublicConfig, "languages" | "llm_configured" | "live_proofread"> {
   ai_api_endpoint: string;
   ai_local_server_url: string;
   ai_temperature: number;

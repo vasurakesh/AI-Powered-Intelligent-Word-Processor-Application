@@ -1,5 +1,6 @@
 import { api } from "./client";
 import type {
+  ProofreadResult,
   AdminSettings, AssistOperation, DocTemplate, AssistResult, AuditEntry, DocumentDetail, DocumentSummary, Layout, Paginated,
   Prediction, PublicConfig, SaveResult, SessionInfo, Share, User, UserSettings, Version, AIIssue,
 } from "./types";
@@ -98,6 +99,8 @@ export const aiApi = {
   config: () => api.get<PublicConfig>("/ai/config/").then((r) => r.data),
   analyze: (blocks: { id: string; text: string; kind: string; complete: boolean }[], context: string, document_id?: string, signal?: AbortSignal) =>
     api.post<{ results: { id: string; issues: AIIssue[] }[] }>("/ai/analyze/", { blocks, context, document_id }, { signal }).then((r) => r.data),
+  proofread: (blocks: { id: string; text: string }[], document_id?: string, signal?: AbortSignal) =>
+    api.post<{ results: ProofreadResult[] }>("/ai/proofread/", { blocks, document_id }, { signal }).then((r) => r.data),
   predict: (payload: { before: string; after?: string; context?: string; document_id?: string }, signal?: AbortSignal) =>
     api.post<Prediction>("/ai/predict/", payload, { signal }).then((r) => r.data),
   assist: (payload: { operation: AssistOperation; text: string; options?: Record<string, string>; context?: string; document_id?: string }, signal?: AbortSignal) =>

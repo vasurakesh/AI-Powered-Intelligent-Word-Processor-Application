@@ -90,10 +90,11 @@ class PublicSettingsSerializer(serializers.ModelSerializer):
 
     languages = serializers.ListField(read_only=True)
     llm_configured = serializers.SerializerMethodField()
+    live_proofread = serializers.SerializerMethodField()
 
     class Meta:
         model = ApplicationSettings
-        fields = ["ai_provider", "ai_model", "grammar_check_enabled", "spell_check_enabled", "style_suggestions_enabled",
+        fields = ["live_proofread", "ai_provider", "ai_model", "grammar_check_enabled", "spell_check_enabled", "style_suggestions_enabled",
                   "sentence_prediction_enabled", "next_word_prediction_enabled", "ai_assistant_enabled",
                   "ai_indicator_enabled", "ai_debounce_ms", "prediction_debounce_ms", "autosave_interval_seconds",
                   "max_upload_mb", "languages", "llm_configured", "translation_provider", "grammar_provider"]
@@ -102,6 +103,10 @@ class PublicSettingsSerializer(serializers.ModelSerializer):
         from .service import build_llm
 
         return build_llm(obj) is not None
+
+    def get_live_proofread(self, obj):
+        """Whether live checking runs the local language model (the editor then sends a proofread pass)."""
+        return obj.grammar_provider in {"auto", "llm"} and self.get_llm_configured(obj)
 
 
 class AIRequestLogSerializer(serializers.ModelSerializer):

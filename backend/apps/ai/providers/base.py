@@ -28,7 +28,7 @@ class LLMProvider:
 
     # Synchronous API (used from DRF views / Celery)
     def complete(self, system: str, prompt: str, max_tokens: int | None = None, temperature: float | None = None,
-                 stop: list[str] | None = None, timeout: float | None = None) -> str:
+                 stop: list[str] | None = None, timeout: float | None = None, json_mode: bool = False) -> str:
         raise NotImplementedError
 
     def health(self) -> dict:

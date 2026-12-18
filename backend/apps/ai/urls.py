@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path("analyze/", views.AnalyzeView.as_view(), name="ai-analyze"),
+    path("proofread/", views.ProofreadView.as_view(), name="ai-proofread"),
     path("predict/", views.PredictView.as_view(), name="ai-predict"),
     path("assist/", views.AssistView.as_view(), name="ai-assist"),
     path("config/", views.PublicConfigView.as_view(), name="ai-config"),

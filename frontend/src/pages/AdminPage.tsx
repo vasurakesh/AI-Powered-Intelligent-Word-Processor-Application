@@ -190,9 +190,10 @@ function SettingsPanel({ section }: { section: "ai" | "features" }) {
             <div className="card mb-4"><div className="card-body">
               <h2 className="h6">Grammar and spelling</h2>
               <select className="form-select mb-3" aria-label="Grammar provider" value={form.grammar_provider} onChange={(e) => set("grammar_provider", e.target.value)}>
+                <option value="auto">Automatic: live proofreading by the local LLM when one is configured (recommended)</option>
                 <option value="builtin">Built-in rule engine + contextual spell checker</option>
                 <option value="languagetool">Self-hosted LanguageTool server (plus built-in)</option>
-                <option value="llm">Language model (plus built-in)</option>
+                <option value="llm">Local LLM proofreading (plus built-in)</option>
               </select>
               {form.grammar_provider === "languagetool" && text("languagetool_url", "LanguageTool URL", undefined, "http://languagetool:8010")}
             </div></div>

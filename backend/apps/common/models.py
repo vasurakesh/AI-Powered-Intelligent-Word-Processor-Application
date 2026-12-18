@@ -17,6 +17,7 @@ class ApplicationSettings(models.Model):
         OPENAI_COMPATIBLE = "openai_compatible", "OpenAI-compatible local server (llama.cpp, vLLM, LocalAI, LM Studio)"
 
     class GrammarProvider(models.TextChoices):
+        AUTO = "auto", "Automatic: local LLM proofreading when an LLM is configured, plus built-in"
         BUILTIN = "builtin", "Built-in rule engine"
         LANGUAGETOOL = "languagetool", "LanguageTool (self-hosted) + built-in"
         LLM = "llm", "Local LLM + built-in"
@@ -44,7 +45,7 @@ class ApplicationSettings(models.Model):
     ai_timeout_seconds = models.PositiveIntegerField(default=60, validators=[MinValueValidator(2), MaxValueValidator(600)])
 
     # Grammar
-    grammar_provider = models.CharField(max_length=20, choices=GrammarProvider.choices, default=GrammarProvider.BUILTIN)
+    grammar_provider = models.CharField(max_length=20, choices=GrammarProvider.choices, default=GrammarProvider.AUTO)
     languagetool_url = models.CharField(max_length=500, blank=True, default="http://languagetool:8010")
     translation_provider = models.CharField(max_length=20, choices=TranslationProvider.choices, default=TranslationProvider.LLM)
     libretranslate_url = models.CharField(max_length=500, blank=True, default="http://libretranslate:5000")

@@ -24,7 +24,7 @@ class OpenAICompatibleProvider(LLMProvider):
             headers["Authorization"] = f"Bearer {self.config.api_key}"
         return headers
 
-    def complete(self, system, prompt, max_tokens=None, temperature=None, stop=None, timeout=None) -> str:
+    def complete(self, system, prompt, max_tokens=None, temperature=None, stop=None, timeout=None, json_mode=False) -> str:
         payload = {
             "model": self.config.model or "local-model",
             "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}],
