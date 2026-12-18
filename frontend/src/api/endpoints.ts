@@ -1,7 +1,7 @@
 import { api } from "./client";
 import type {
   AdminSettings, AssistOperation, DocTemplate, AssistResult, AuditEntry, DocumentDetail, DocumentSummary, Layout, Paginated,
-  Prediction, PublicConfig, SaveResult, SessionInfo, Share, User, UserSettings, Version, AIIssue,
+  Prediction, PublicConfig, SaveResult, SessionInfo, Share, User, UserSettings, Version, AIIssue, SpeechStatus,
 } from "./types";
 
 export interface SessionPayload {
@@ -96,6 +96,7 @@ export const templatesApi = {
 
 export const aiApi = {
   config: () => api.get<PublicConfig>("/ai/config/").then((r) => r.data),
+  speech: () => api.get<SpeechStatus>("/ai/speech/").then((r) => r.data),
   analyze: (blocks: { id: string; text: string; kind: string; complete: boolean }[], context: string, document_id?: string, signal?: AbortSignal) =>
     api.post<{ results: { id: string; issues: AIIssue[] }[] }>("/ai/analyze/", { blocks, context, document_id }, { signal }).then((r) => r.data),
   predict: (payload: { before: string; after?: string; context?: string; document_id?: string }, signal?: AbortSignal) =>

@@ -250,3 +250,14 @@ export interface DocTemplate {
   created_at: string;
   updated_at: string;
 }
+
+export interface SpeechStatus {
+  engine: "vosk" | "whisper" | "off" | string;
+  available: boolean;
+  /** true: words appear while speaking (Vosk); false: after each pause (Whisper). */
+  streaming: boolean;
+  language: string;
+  model?: string;
+  detail: string;
+  https_port: string;
+}

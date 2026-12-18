@@ -19,3 +19,5 @@ gunicorn==27.0.1
 httpx==0.29.0
 nh3==0.3.8
 whitenoise==6.12.0
+# Offline speech-to-text for dictation (model is added to the image at build time, see Dockerfile)
+vosk==0.3.45
