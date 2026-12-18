@@ -1,5 +1,5 @@
 import { aiApi } from "../api/endpoints";
-import type { AIIssue, AssistOperation, AssistResult, Prediction } from "../api/types";
+import type { AIIssue, AssistOperation, AssistResult, Prediction, ProofreadResult } from "../api/types";
 
 /**
  * Real-time AI transport.
@@ -152,7 +152,7 @@ export class AIClient {
     this.emitBusy();
   }
 
-  private request<T>(type: "analyze" | "predict" | "assist", payload: Record<string, unknown>, channel: string,
+  private request<T>(type: "analyze" | "proofread" | "predict" | "assist", payload: Record<string, unknown>, channel: string,
                      timeoutMs: number, rest: (signal: AbortSignal) => Promise<T>): Promise<T> {
     this.cancel(channel);
     const id = `r${++counter}`;
@@ -207,6 +207,14 @@ export class AIClient {
     return this.request<{ results: { id: string; issues: AIIssue[] }[] }>(
       "analyze", { blocks, context, document_id: documentId }, "analyze", 60_000,
       (signal) => aiApi.analyze(blocks, context, documentId, signal),
+    );
+  }
+
+  /** Local-LLM proofreading of whole blocks (slower second pass; results are cached per sentence on the server). */
+  proofread(blocks: { id: string; text: string }[], documentId?: string) {
+    return this.request<{ results: ProofreadResult[] }>(
+      "proofread", { blocks, document_id: documentId }, "proofread", 300_000,
+      (signal) => aiApi.proofread(blocks, documentId, signal),
     );
   }
 

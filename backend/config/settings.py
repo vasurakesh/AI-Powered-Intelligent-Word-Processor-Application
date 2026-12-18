@@ -265,7 +265,7 @@ APP_DEFAULTS = {
     "AI_API_ENDPOINT": env("AI_API_ENDPOINT", ""),
     "AI_LOCAL_SERVER_URL": env("AI_LOCAL_SERVER_URL", "http://ollama:11434"),
     "AI_API_KEY": env("AI_API_KEY", ""),
-    "GRAMMAR_PROVIDER": env("GRAMMAR_PROVIDER", "builtin"),
+    "GRAMMAR_PROVIDER": env("GRAMMAR_PROVIDER", "auto"),
     "LANGUAGETOOL_URL": env("LANGUAGETOOL_URL", "http://languagetool:8010"),
     "MAX_UPLOAD_MB": env_int("MAX_UPLOAD_MB", 25),
 }

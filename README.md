@@ -56,6 +56,16 @@ expanding and translating text.
   long sentences).
 - Click an underline to see a card with the **original sentence, the mistake, the recommended
   correction (and corrected sentence), an explanation**, and **Accept / Ignore / Add to dictionary**.
+- **Grammarly-style proofreading with the local LLM.** When a local model is configured (and the
+  grammar provider is *Automatic* or *Local LLM*, the default), every finished sentence is also
+  proofread by the model, which catches what rules miss (missing articles, wrong verb forms,
+  confused words, punctuation, capitalization). The corrections are turned into cards such as
+  *Add an article*, *Correct the spelling*, *Change the verb form*, plus *Improve your text* rewrites
+  for wordy sentences. Results are cached per sentence, so only new or edited sentences go to the
+  model; the instant built-in checks keep working while it runs or if the AI server is down.
+- **Proofread panel**: writing-quality score, All / Spelling / Grammar / Clarity filters, one card per
+  suggestion with **Accept / Dismiss**, *Accept all corrections*, and a **Performance** report
+  (word count, reading and speaking time, readability score, vocabulary) under Review › Performance.
 - **Ghost text prediction**: grey sentence completion at the cursor. `Tab` accepts, `Esc` dismisses,
   keep typing to ignore, `Alt+]` / `Alt+[` cycle alternatives.
   “All departments are requested to submit” → “their respective reports before the stipulated deadline.”

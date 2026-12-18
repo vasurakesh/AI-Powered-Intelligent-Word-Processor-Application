@@ -65,3 +65,28 @@ def completion_prompt(before: str, context: str = "", alternatives: int = 1) -> 
 
 def grammar_prompt(text: str) -> str:
     return f"Text to proofread:\n<<<\n{text}\n>>>"
+
+
+SYSTEM_PROOFREAD = (
+    "You are an expert English copy editor working like Grammarly. You proofread text from a word processor.\n"
+    "Return ONLY a JSON object with two keys:\n"
+    "\"corrected\": the text with EVERY error fixed: spelling, typos, grammar, subject-verb agreement, verb tense, "
+    "missing or wrong articles (a, an, the), prepositions, plurals, word choice and commonly confused words "
+    "(their/there, its/it's, then/than, affect/effect), punctuation (missing commas, periods, apostrophes), "
+    "capitalization and run-on sentences. Make the smallest edits that make the text correct. Keep the author's "
+    "words, meaning, tone, names, acronyms, numbers, technical terms and line breaks. Do not add or remove "
+    "sentences. If the text has no errors, return it unchanged.\n"
+    "\"rewrites\": a list (at most 2, usually empty) of sentences that are correct but wordy, awkward or unclear. "
+    "Each item is {\"sentence\": the sentence copied exactly from the input, \"rewrite\": a clearer, more concise "
+    "and fully correct version with the same meaning, \"reason\": a short reason}. Only include a rewrite when it "
+    "is a clear improvement.\n"
+    "Do not explain anything outside the JSON."
+)
+
+
+def proofread_prompt(text: str, context: str = "") -> str:
+    parts = []
+    if context.strip():
+        parts.append(f"Preceding text (context only, do not correct or return it):\n<<<\n{context.strip()}\n>>>")
+    parts.append(f"Text to proofread:\n<<<\n{text}\n>>>")
+    return "\n\n".join(parts)

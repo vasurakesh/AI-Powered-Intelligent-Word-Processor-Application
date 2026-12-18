@@ -1,7 +1,7 @@
 """WebSocket endpoint for real-time AI assistance.
 
 Protocol (JSON):
-  client -> {"id": "r1", "type": "analyze"|"predict"|"assist"|"cancel", "payload": {...}}
+  client -> {"id": "r1", "type": "analyze"|"proofread"|"predict"|"assist"|"cancel", "payload": {...}}
   server -> {"id": "r1", "type": "...", "ok": true, "data": {...}} or {"ok": false, "error": "...", "code": "..."}
 
 A newer request of the same type (analyze / predict) cancels the older one,
@@ -62,7 +62,7 @@ class AIConsumer(AsyncJsonWebsocketConsumer):
             if task:
                 task.cancel()
             return
-        if req_type not in {"analyze", "predict", "assist"}:
+        if req_type not in {"analyze", "predict", "assist", "proofread"}:
             await self.send_json({"id": req_id, "type": req_type, "ok": False, "error": "Unknown request type.", "code": "invalid"})
             return
         if self._rate_limited():
@@ -72,7 +72,7 @@ class AIConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json({"id": req_id, "type": req_type, "ok": False, "error": "Request too large.", "code": "too_large"})
             return
         channel = payload.get("channel") or req_type
-        if req_type in {"analyze", "predict"} or channel != "assist":
+        if req_type in {"analyze", "predict", "proofread"} or channel != "assist":
             previous = self.tasks.pop(channel, None)
             if previous and not previous.done():
                 previous.cancel()
@@ -103,6 +103,8 @@ def _dispatch(user, req_type, payload):
         if req_type == "analyze":
             return {"results": service.analyze_blocks(payload.get("blocks") or [], str(payload.get("context") or ""),
                                                       document_id=document_id)}
+        if req_type == "proofread":
+            return {"results": service.proofread_blocks(payload.get("blocks") or [], document_id=document_id)}
         if req_type == "predict":
             return service.predict(str(payload.get("before") or ""), str(payload.get("after") or ""),
                                    str(payload.get("context") or ""), bool(payload.get("completion", True)),

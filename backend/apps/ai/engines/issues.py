@@ -18,6 +18,7 @@ class Issue:
     source: str = "builtin"
     sentence: str = ""
     sentence_start: int = 0
+    title: str = ""
 
     def to_dict(self, text: str) -> dict:
         corrected_sentence = ""
@@ -33,6 +34,7 @@ class Issue:
             "rule": self.rule,
             "original": text[self.start:self.end],
             "message": self.message,
+            "title": self.title or ("Correct the spelling" if self.type == "spelling" else self.message),
             "explanation": self.explanation,
             "replacements": self.replacements[:5],
             "sentence": self.sentence,
