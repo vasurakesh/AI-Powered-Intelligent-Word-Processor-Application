@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-collaboration-caret": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-subscript": "^3.35.2",
@@ -24,12 +26,17 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/y-tiptap": "^3.3.2",
     "axios": "^1.22.0",
     "bootstrap": "^5.3.9",
     "bootstrap-icons": "^1.13.2",
+    "lib0": "^0.2.121",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "y-protocols": "^1.0.7",
+    "y-websocket": "^3.1.0",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",

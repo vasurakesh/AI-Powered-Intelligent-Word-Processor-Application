@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.documents",
     "apps.docio",
     "apps.ai",
+    "apps.collab",
 ]
 
 MIDDLEWARE = [
