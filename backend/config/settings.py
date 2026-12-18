@@ -265,7 +265,7 @@ APP_DEFAULTS = {
     "AI_API_ENDPOINT": env("AI_API_ENDPOINT", ""),
     "AI_LOCAL_SERVER_URL": env("AI_LOCAL_SERVER_URL", "http://ollama:11434"),
     "AI_API_KEY": env("AI_API_KEY", ""),
-    "GRAMMAR_PROVIDER": env("GRAMMAR_PROVIDER", "builtin"),
+    "GRAMMAR_PROVIDER": env("GRAMMAR_PROVIDER", "auto"),
     "LANGUAGETOOL_URL": env("LANGUAGETOOL_URL", "http://languagetool:8010"),
     "MAX_UPLOAD_MB": env_int("MAX_UPLOAD_MB", 25),
 }
@@ -277,6 +277,19 @@ AI_CACHE_SECONDS = env_int("AI_CACHE_SECONDS", 3600)
 SETTINGS_ENCRYPTION_KEY = env("SETTINGS_ENCRYPTION_KEY", "")
 MAX_VERSIONS_PER_DOCUMENT = env_int("MAX_VERSIONS_PER_DOCUMENT", 200)
 AI_LOG_RETENTION_DAYS = env_int("AI_LOG_RETENTION_DAYS", 90)
+
+# Offline dictation (speech-to-text). vosk = model inside the backend (default); whisper = a Whisper
+# server on the local network (OpenAI-compatible /v1/audio/transcriptions); off = disabled.
+SPEECH_ENGINE = env("SPEECH_ENGINE", "vosk")
+VOSK_MODEL_PATH = env("VOSK_MODEL_PATH", str(BASE_DIR / "speech-models" / "vosk"))
+SPEECH_WHISPER_URL = env("SPEECH_WHISPER_URL", "")
+SPEECH_WHISPER_MODEL = env("SPEECH_WHISPER_MODEL", "whisper-1")
+SPEECH_LANGUAGE = env("SPEECH_LANGUAGE", "en")
+SPEECH_MAX_SESSIONS = env_int("SPEECH_MAX_SESSIONS", 8)  # simultaneous dictation streams per backend worker
+SPEECH_MAX_SESSION_SECONDS = env_int("SPEECH_MAX_SESSION_SECONDS", 3600)
+# Published HTTPS port of the bundled Nginx; the editor links to it when the page was opened over plain HTTP,
+# where browsers block the microphone.
+PUBLIC_HTTPS_PORT = env("HTTPS_PORT", "")
 
 LOGGING = {
     "version": 1,

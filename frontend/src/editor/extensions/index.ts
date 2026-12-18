@@ -14,6 +14,7 @@ import { PageBreak } from "./PageBreak";
 import { Pagination } from "./Pagination";
 import { ParagraphFormat } from "./ParagraphFormat";
 import { Prediction } from "./Prediction";
+import { ReadAloudHighlight } from "./ReadAloudHighlight";
 import { ResizableImage } from "./ResizableImage";
 import { Deletion, Insertion, TrackChanges } from "./TrackChanges";
 import { Unsupported } from "./Unsupported";
@@ -66,6 +67,7 @@ export function editorExtensions(options: EditorExtensionOptions): AnyExtension[
     Placeholder.configure({ placeholder: "Start typing your document…" }),
     AIUnderline.configure({ onIssueClick: options.onIssueClick }),
     Prediction,
+    ReadAloudHighlight,
   ];
   if (options.paginate !== false) {
     list.push(Pagination.configure({

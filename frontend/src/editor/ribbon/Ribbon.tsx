@@ -8,7 +8,18 @@ import { ColorPicker, RibbonButton, RibbonGroup } from "./controls";
 
 export type DialogName =
   | "link" | "image" | "table" | "symbol" | "header" | "footer" | "pageNumbers" | "margins" | "paragraph"
-  | "wordCount" | "versions" | "share" | "saveAs" | "rename" | "imageProps" | "find" | "saveTemplate";
+  | "wordCount" | "versions" | "share" | "saveAs" | "rename" | "imageProps" | "find" | "saveTemplate" | "performance";
+
+/** Dictation (speech to text) and Read Aloud buttons. */
+export interface RibbonVoice {
+  dictating: boolean;
+  reading: boolean;
+  dictationAvailable: boolean;
+  dictationTitle: string;
+  readAloudAvailable: boolean;
+  onDictate: () => void;
+  onReadAloud: () => void;
+}
 
 export interface RibbonActions {
   openDialog: (name: DialogName) => void;
@@ -43,9 +54,10 @@ interface RibbonProps {
   viewMode: "page" | "normal";
   onViewMode: (mode: "page" | "normal") => void;
   commentsOpen?: boolean;
+  voice: RibbonVoice;
 }
 
-export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvailable, readOnly, fileMenu, viewMode, onViewMode, commentsOpen }: RibbonProps) {
+export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvailable, readOnly, fileMenu, viewMode, onViewMode, voice, commentsOpen }: RibbonProps) {
   const [tab, setTab] = useState<Tab>("Home");
   const fileInput = useRef<HTMLInputElement>(null);
   const s = useEditorState({
@@ -182,6 +194,13 @@ export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvail
           </RibbonGroup>
           <RibbonGroup title="Editing">
             <RibbonButton icon="search" title="Find and replace (Ctrl+F)" label="Find" large onClick={() => actions.openDialog("find")} />
+          </RibbonGroup>
+          <RibbonGroup title="Voice">
+            <RibbonButton icon={voice.dictating ? "mic-fill" : "mic"} label="Dictate" large title={voice.dictationTitle}
+              active={voice.dictating} disabled={disabled || !voice.dictationAvailable} onClick={voice.onDictate} testId="btn-dictate" />
+            <RibbonButton icon={voice.reading ? "stop-circle" : "volume-up"} label={voice.reading ? "Stop" : "Read Aloud"} large
+              title={voice.readAloudAvailable ? "Read aloud from the cursor or the selection (Ctrl+Alt+Space)" : "Read aloud is not supported by this browser"}
+              active={voice.reading} disabled={!voice.readAloudAvailable} onClick={voice.onReadAloud} testId="btn-read-aloud" />
           </RibbonGroup>
         </>)}
 
@@ -327,6 +346,15 @@ export function Ribbon({ editor, layout, setLayout, actions, languages, llmAvail
             <RibbonButton icon="spellcheck" title="Check spelling" label="Spelling" large onClick={() => actions.checkDocument("spelling")} testId="btn-spelling" />
             <RibbonButton icon="check2-square" title="Check grammar" label="Grammar" large onClick={() => actions.checkDocument("grammar")} />
             <RibbonButton icon="123" title="Word count" label="Word Count" large onClick={() => actions.openDialog("wordCount")} testId="btn-word-count" />
+            <RibbonButton icon="speedometer2" title="Writing score, readability and vocabulary" label="Performance" large
+              onClick={() => actions.openDialog("performance")} testId="btn-performance" />
+          </RibbonGroup>
+          <RibbonGroup title="Speech">
+            <RibbonButton icon={voice.reading ? "stop-circle" : "volume-up"} label={voice.reading ? "Stop" : "Read Aloud"} large
+              title="Read aloud from the cursor or the selection (Ctrl+Alt+Space)" active={voice.reading}
+              disabled={!voice.readAloudAvailable} onClick={voice.onReadAloud} />
+            <RibbonButton icon={voice.dictating ? "mic-fill" : "mic"} label="Dictate" large title={voice.dictationTitle}
+              active={voice.dictating} disabled={disabled || !voice.dictationAvailable} onClick={voice.onDictate} />
           </RibbonGroup>
           <RibbonGroup title="Comments">
             <RibbonButton icon="chat-left-text" title="New comment on the selected text (Ctrl+Alt+M)" label="New Comment" large

@@ -29,7 +29,7 @@ class OllamaProvider(LLMProvider):
         base = validate_local_endpoint(self.config.base_url.rstrip("/"))
         return f"{base}{path}"
 
-    def complete(self, system, prompt, max_tokens=None, temperature=None, stop=None, timeout=None) -> str:
+    def complete(self, system, prompt, max_tokens=None, temperature=None, stop=None, timeout=None, json_mode=False) -> str:
         if not self.config.model:
             raise ProviderError("No model is configured for the Ollama provider.")
         payload = {
@@ -46,6 +46,8 @@ class OllamaProvider(LLMProvider):
         }
         if stop:
             payload["options"]["stop"] = stop
+        if json_mode:
+            payload["format"] = "json"
         if self.config.model.lower().split("/")[-1].startswith(THINKING_FAMILIES):
             payload["think"] = False
         try:

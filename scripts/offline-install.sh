@@ -5,6 +5,8 @@
 #   sudo ./install.sh [options]
 #
 #   --port N           host port for the web site (default: HTTP_PORT in .env, else 80)
+#   --https-port N     host port for HTTPS (default: HTTPS_PORT in .env, else 8443). Browsers allow the
+#                      microphone for dictation only over HTTPS; a self-signed certificate is made for you
 #   --host NAME        extra host name or IP users type in the browser (repeatable); the server's
 #                      own host name and IP addresses are added automatically
 #   --ollama-url URL   use an Ollama server, e.g. http://host.docker.internal:11434 (Ollama on this host)
@@ -15,17 +17,18 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-PORT="" OLLAMA_URL="" MODEL="" DEMO=false START=true
+PORT="" HTTPS_PORT_ARG="" OLLAMA_URL="" MODEL="" DEMO=false START=true
 hosts=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --port) PORT="${2:?--port needs a number}"; shift ;;
+    --https-port) HTTPS_PORT_ARG="${2:?--https-port needs a number}"; shift ;;
     --host) hosts+=("${2:?--host needs a name}"); shift ;;
     --ollama-url) OLLAMA_URL="${2:?--ollama-url needs a URL}"; shift ;;
     --model) MODEL="${2:?--model needs a name}"; shift ;;
     --demo) DEMO=true ;;
     --no-start) START=false ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "Unknown option $1 (see --help)" >&2; exit 1 ;;
   esac
   shift
@@ -51,6 +54,7 @@ command -v docker >/dev/null || die "Docker is not installed. Install Docker Eng
 docker info >/dev/null 2>&1 || die "Cannot talk to Docker. Start it (systemctl start docker) or run this with sudo."
 docker compose version >/dev/null 2>&1 || die "The Docker compose plugin (docker compose) is missing."
 [ -n "${PORT}" ] && ! [[ "${PORT}" =~ ^[0-9]+$ ]] && die "--port must be a number"
+[ -n "${HTTPS_PORT_ARG}" ] && ! [[ "${HTTPS_PORT_ARG}" =~ ^[0-9]+$ ]] && die "--https-port must be a number"
 
 # --- 1. Images ---------------------------------------------------------------
 say "Loading images"
@@ -117,6 +121,11 @@ grep -q 'CHANGE-ME' .env && die ".env still contains CHANGE-ME values. Edit .env
 [ -n "${PORT}" ] && set_env HTTP_PORT "${PORT}"
 ${DEMO} && set_env LOAD_DEMO_DATA true
 PORT="$(get_env HTTP_PORT)"; PORT="${PORT:-80}"
+[ -n "${HTTPS_PORT_ARG}" ] && set_env HTTPS_PORT "${HTTPS_PORT_ARG}"
+HTTPS_PORT="$(get_env HTTPS_PORT)"
+if [ -z "${HTTPS_PORT}" ]; then HTTPS_PORT=8443; set_env HTTPS_PORT "${HTTPS_PORT}"; fi
+# The HTTPS certificate covers every name/IP users may type (all allowed hosts except the internal "backend").
+set_env TLS_HOSTS "$(get_env DJANGO_ALLOWED_HOSTS | tr ',' '\n' | grep -vx 'backend' | paste -sd, -)"
 
 if [ -n "${OLLAMA_URL}" ]; then
   set_env AI_PROVIDER ollama
@@ -127,10 +136,15 @@ if [ -n "${OLLAMA_URL}" ]; then
   esac
 fi
 
-# The port must be free, unless it is our own nginx from an earlier install.
-if (exec 3<>"/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null; then
-  if ! docker compose ps --status running nginx 2>/dev/null | grep -q nginx; then
-    die "Port ${PORT} is already in use on this server. Choose another one with --port."
+# The ports must be free, unless it is our own nginx from an earlier install.
+ours_running=false
+docker compose ps --status running nginx 2>/dev/null | grep -q nginx && ours_running=true
+if (exec 3<>"/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null && ! ${ours_running}; then
+  die "Port ${PORT} is already in use on this server. Choose another one with --port."
+fi
+if (exec 3<>"/dev/tcp/127.0.0.1/${HTTPS_PORT}") 2>/dev/null; then
+  if ! ${ours_running} || ! docker compose port nginx 443 2>/dev/null | grep -q ":${HTTPS_PORT}\$"; then
+    die "Port ${HTTPS_PORT} is already in use on this server. Choose another one with --https-port."
   fi
 fi
 
@@ -140,7 +154,7 @@ if ! ${START}; then
 fi
 
 # --- 3. Start ----------------------------------------------------------------
-say "Starting the stack on port ${PORT}"
+say "Starting the stack on ports ${PORT} (HTTP) and ${HTTPS_PORT} (HTTPS)"
 docker compose up -d --no-build --pull never --remove-orphans
 
 printf 'Waiting for the backend to become healthy'
@@ -181,6 +195,7 @@ fi
 ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
 say "WordAI is running"
 echo "  Open:      http://${ip:-<server-ip>}:${PORT}"
+echo "  HTTPS:     https://${ip:-<server-ip>}:${HTTPS_PORT}   (needed for dictation; accept the certificate warning once)"
 echo "  Sign in:   $(get_env ADMIN_USERNAME)"
 if ${NEW_ENV}; then
   echo "  Password:  $(get_env ADMIN_PASSWORD)   (also in .env; change it after the first sign-in)"

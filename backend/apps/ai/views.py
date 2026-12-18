@@ -36,6 +36,17 @@ class AnalyzeView(AIThrottleMixin, APIView):
                                                         document_id=doc_id)})
 
 
+class ProofreadView(AIThrottleMixin, APIView):
+    """Grammarly-style proofreading of whole blocks with the local language model (second, slower pass)."""
+
+    def post(self, request):
+        s = AnalyzeSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        data = s.validated_data
+        return Response({"results": AIService(request.user).proofread_blocks(data.get("blocks") or [],
+                                                                             document_id=data.get("document_id"))})
+
+
 class PredictView(AIThrottleMixin, APIView):
     def post(self, request):
         s = PredictSerializer(data=request.data)
@@ -68,6 +79,15 @@ class PublicConfigView(APIView):
 class StatusView(APIView):
     def get(self, request):
         return Response(AIService(request.user).status())
+
+
+class SpeechStatusView(APIView):
+    """Whether offline dictation is available, and with which engine."""
+
+    def get(self, request):
+        from . import speech
+
+        return Response(speech.status())
 
 
 class AdminSettingsView(APIView):

@@ -10,6 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck disable=SC1091
 set -a; [ -f .env ] && . ./.env; set +a
+# offline-build.sh --speech-model wins over VOSK_MODEL in .env
+[ -n "${SPEECH_MODEL_OVERRIDE:-}" ] && export VOSK_MODEL="${SPEECH_MODEL_OVERRIDE}"
 PREFIX="${IMAGE_PREFIX:-wordai}"
 TAG="${IMAGE_TAG:-1.0.0}"
 

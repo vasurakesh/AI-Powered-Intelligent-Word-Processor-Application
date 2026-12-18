@@ -13,3 +13,5 @@ frontend/coverage/
 backups/
 *.tsbuildinfo
 /dist/
+backend/speech-models/*
+!backend/speech-models/README.md

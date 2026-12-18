@@ -21,8 +21,9 @@ from . import prompts
 from .engines.assistant_builtin import RequiresLLM, run_builtin
 from .engines.grammar import check_grammar
 from .engines.issues import Issue, remove_overlaps
+from .engines.proofread import diff_issues, parse_response, rewrite_issues
 from .engines.ngram import BOS, combined_model
-from .engines.spelling import check_spelling
+from .engines.spelling import check_spelling, is_known
 from .engines.text_utils import SENTENCE_END, split_sentences, tokenize
 from .models import AIRequestLog
 from .providers.base import LLMConfig, LLMProvider, ProviderError
@@ -35,6 +36,9 @@ ASSIST_OPERATIONS = {"correct_grammar", "improve", "rewrite", "professional", "s
                      "continue", "translate", "change_tone", "explain"}
 MAX_ASSIST_CHARS = 60_000
 MAX_BLOCK_CHARS = 20_000
+LIVE_LLM_GRAMMAR = {"auto", "llm"}
+PROOFREAD_RUN_CHARS = 1200
+PROOFREAD_VERSION = "1"
 
 
 class AIError(Exception):
@@ -184,12 +188,6 @@ class AIService:
                 provider_used = "languagetool"
             except ProviderError as exc:
                 logger.info("LanguageTool unavailable, using built-in rules: %s", exc)
-        elif check_gram and app.grammar_provider == "llm" and block_complete and self.llm and len(text.split()) >= 4:
-            try:
-                issues = self._llm_grammar(text) + issues
-                provider_used = "llm"
-            except ProviderError as exc:
-                logger.info("LLM grammar check failed, using built-in rules: %s", exc)
         merged = remove_overlaps(issues)
         # Fill in sentences for issues from external providers.
         spans = split_sentences(text)
@@ -237,6 +235,96 @@ class AIService:
                                 message="Suggested correction", explanation=str(item.get("explanation") or "")[:400],
                                 replacements=[correction] if correction else [], source="llm"))
         return issues
+
+    # ---------------------------------------------------------- proofread
+    @property
+    def live_proofread(self) -> bool:
+        """True when live checking uses the local language model (the Grammarly-style second pass)."""
+        app, u = self.app, self.uctx
+        wanted = (app.grammar_check_enabled and u.grammar) or (app.spell_check_enabled and u.spelling)
+        return bool(wanted and app.grammar_provider in LIVE_LLM_GRAMMAR and self.llm is not None)
+
+    def proofread_blocks(self, blocks: list[dict], document_id=None) -> list[dict]:
+        """LLM proofreading of whole blocks. Each block: {id, text}. Results are cached per sentence."""
+        results = []
+        for block in blocks[:10]:
+            text = (block.get("text") or "")[:MAX_BLOCK_CHARS]
+            issues, error = self.proofread_text(text, document_id=document_id)
+            item = {"id": block.get("id"), "issues": issues}
+            if error:
+                item["error"] = error
+            results.append(item)
+        return results
+
+    def proofread_text(self, text: str, document_id=None) -> tuple[list[dict], str]:
+        if not self.live_proofread or len(re.findall(r"[A-Za-z]{2,}", text)) < 3:
+            return [], ""
+        app, u = self.app, self.uctx
+        spans = split_sentences(text)
+        per_sentence: dict[int, list[dict]] = {}
+        keys = {}
+        for idx, span in enumerate(spans):
+            keys[idx] = "ai:pf:" + _hash(PROOFREAD_VERSION, app.ai_provider, app.ai_model, span.text)
+            cached = cache.get(keys[idx])
+            if cached is not None:
+                per_sentence[idx] = cached
+        # Consecutive unchecked sentences are proofread together (fewer calls, better context).
+        runs: list[list[int]] = []
+        for idx, span in enumerate(spans):
+            if idx in per_sentence:
+                continue
+            if runs and runs[-1][-1] == idx - 1 and span.end - spans[runs[-1][0]].start <= PROOFREAD_RUN_CHARS:
+                runs[-1].append(idx)
+            else:
+                runs.append([idx])
+        error = ""
+        for run in runs:
+            run_start, run_end = spans[run[0]].start, spans[run[-1]].end
+            run_text = text[run_start:run_end]
+            start = time.perf_counter()
+            try:
+                raw = self.llm.complete(prompts.SYSTEM_PROOFREAD,
+                                        prompts.proofread_prompt(run_text, text[max(0, run_start - 400):run_start]),
+                                        max_tokens=min(2048, int(len(run_text) / 2.2) + 300), temperature=0,
+                                        timeout=min(float(app.ai_timeout_seconds), 120.0), json_mode=True)
+            except ProviderError as exc:
+                self._log(AIRequestLog.RequestType.ANALYZE, "proofread", app.ai_provider, False,
+                          (time.perf_counter() - start) * 1000, len(run_text), error=str(exc), document_id=document_id)
+                error = str(exc)
+                break
+            corrected, rewrites = parse_response(raw, run_text)
+            self._log(AIRequestLog.RequestType.ANALYZE, "proofread", app.ai_provider, True,
+                      (time.perf_counter() - start) * 1000, len(run_text), len(corrected), document_id=document_id)
+            found = diff_issues(run_text, corrected, is_known) + rewrite_issues(run_text, rewrites)
+            for idx in run:
+                s_start, s_end = spans[idx].start - run_start, spans[idx].end - run_start
+                items = []
+                for issue in found:
+                    if issue.start >= s_start and issue.end <= s_end:
+                        items.append({"start": issue.start - s_start, "end": issue.end - s_start, "type": issue.type,
+                                      "rule": issue.rule, "message": issue.message, "title": issue.title,
+                                      "explanation": issue.explanation, "replacements": issue.replacements})
+                per_sentence[idx] = items
+                cache.set(keys[idx], items, max(dj_settings.AI_CACHE_SECONDS, 24 * 3600))
+
+        check_spell = app.spell_check_enabled and u.spelling
+        check_gram = app.grammar_check_enabled and u.grammar
+        check_style = app.style_suggestions_enabled and u.style
+        personal = {w.lower() for w in u.personal_words}
+        out: list[Issue] = []
+        for idx, span in enumerate(spans):
+            for item in per_sentence.get(idx, []):
+                if (item["type"] == "spelling" and not check_spell) or (item["type"] == "grammar" and not check_gram) \
+                        or (item["type"] == "style" and not check_style):
+                    continue
+                original = text[span.start + item["start"]:span.start + item["end"]]
+                if item["type"] == "spelling" and original.lower() in personal:
+                    continue
+                out.append(Issue(start=span.start + item["start"], end=span.start + item["end"], type=item["type"],
+                                 rule=item["rule"], message=item["message"], title=item["title"],
+                                 explanation=item["explanation"], replacements=list(item["replacements"]), source="llm",
+                                 sentence=span.text, sentence_start=span.start))
+        return [i.to_dict(text) for i in sorted(out, key=lambda i: (i.start, i.end))], error
 
     # ------------------------------------------------------------ predict
     def predict(self, before: str, after: str = "", context: str = "", want_completion: bool = True,
@@ -469,6 +557,7 @@ class AIService:
             "translation_provider": app.translation_provider,
             "prediction_source": app.prediction_source,
             "llm_operations_available": self.llm is not None,
+            "live_proofread": self.live_proofread,
         }
         return info
 

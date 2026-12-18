@@ -4,6 +4,8 @@ import { AIRequestError, aiClient, CancelledError } from "../ai/aiClient";
 import type { AIIssue, AssistOperation, AssistResult, UserSettings } from "../api/types";
 import { useToast } from "../context/ToastContext";
 import { allIssues } from "./extensions/AIUnderline";
+import type { ProofreadStatus } from "./hooks/useRealtimeGrammar";
+import { SuggestionsPane } from "./SuggestionsPane";
 
 export interface AIRequest {
   operation: AssistOperation;
@@ -41,6 +43,12 @@ interface Props {
   onToggleSetting: (patch: Partial<UserSettings>) => void;
   onIssueSelect: (issue: AIIssue, from: number, to: number) => void;
   issuesVersion: number;
+  liveProofread: boolean;
+  model: string;
+  proofreadStatus: ProofreadStatus;
+  onDismissIssue: (issue: AIIssue) => void;
+  onAddToDictionary: (issue: AIIssue) => void;
+  onOpenPerformance: () => void;
 }
 
 function escapeHtml(s: string) {
@@ -74,9 +82,10 @@ export function textToHtml(text: string): string {
 }
 
 export function AIPanel({ editor, open, onClose, request, llmAvailable, translationAvailable, languages, readOnly, documentId,
-  settings, onToggleSetting, onIssueSelect, issuesVersion }: Props) {
+  settings, onToggleSetting, onIssueSelect, issuesVersion, liveProofread, model, proofreadStatus, onDismissIssue, onAddToDictionary,
+  onOpenPerformance }: Props) {
   const { notify } = useToast();
-  const [tab, setTab] = useState<"assist" | "issues" | "settings">("assist");
+  const [tab, setTab] = useState<"assist" | "issues" | "settings">("issues");
   const [scope, setScope] = useState<Scope>("selection");
   const [operation, setOperation] = useState<AssistOperation>("improve");
   const [tone, setTone] = useState("formal");
@@ -216,15 +225,9 @@ export function AIPanel({ editor, open, onClose, request, llmAvailable, translat
     }
   };
 
-  const issues = useMemo(() => (tab === "issues" ? allIssues(editor.state) : []),
+  const issueCount = useMemo(() => allIssues(editor.state).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tab, issuesVersion, editor]);
-  const counts = useMemo(() => {
-    const all = allIssues(editor.state);
-    return { spelling: all.filter((i) => i.issue.type === "spelling").length, grammar: all.filter((i) => i.issue.type === "grammar").length,
-      style: all.filter((i) => i.issue.type === "style").length };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [issuesVersion, editor]);
+    [issuesVersion, editor]);
 
   if (!open) return null;
   const current = OPERATIONS.find((o) => o.op === operation)!;
@@ -237,9 +240,9 @@ export function AIPanel({ editor, open, onClose, request, llmAvailable, translat
         <button className="btn btn-sm btn-link text-reset" onClick={onClose} title="Collapse AI Assistant" aria-label="Collapse AI Assistant"><i className="bi bi-chevron-double-right" /></button>
       </div>
       <ul className="nav nav-tabs nav-fill small px-2">
-        <li className="nav-item"><button className={`nav-link ${tab === "assist" ? "active" : ""}`} onClick={() => setTab("assist")}>Assist</button></li>
         <li className="nav-item"><button className={`nav-link ${tab === "issues" ? "active" : ""}`} onClick={() => setTab("issues")} data-testid="issues-tab">
-          Issues <span className="badge text-bg-secondary">{counts.spelling + counts.grammar + counts.style}</span></button></li>
+          Proofread {issueCount > 0 && <span className="badge rounded-pill text-bg-danger">{issueCount}</span>}</button></li>
+        <li className="nav-item"><button className={`nav-link ${tab === "assist" ? "active" : ""}`} onClick={() => setTab("assist")}>AI Assist</button></li>
         <li className="nav-item"><button className={`nav-link ${tab === "settings" ? "active" : ""}`} onClick={() => setTab("settings")}>Settings</button></li>
       </ul>
       <div className="ai-panel-body">
@@ -309,25 +312,9 @@ export function AIPanel({ editor, open, onClose, request, llmAvailable, translat
         </>)}
 
         {tab === "issues" && (
-          <div>
-            <div className="d-flex gap-2 small mb-2">
-              <span className="issue-dot spelling" /> {counts.spelling} spelling
-              <span className="issue-dot grammar ms-2" /> {counts.grammar} grammar
-              <span className="issue-dot style ms-2" /> {counts.style} style
-            </div>
-            {issues.length === 0 ? <div className="text-body-secondary small">No issues found. 🎉</div> : (
-              <div className="list-group list-group-flush small">
-                {issues.slice(0, 300).map(({ issue, from, to }) => (
-                  <button key={`${issue.id}-${from}`} className="list-group-item list-group-item-action px-1" onClick={() => onIssueSelect(issue, from, to)}>
-                    <span className={`issue-dot ${issue.type} me-2`} />
-                    <span className="text-decoration-line-through text-body-secondary">{issue.original}</span>
-                    {issue.replacements[0] !== undefined && <> → <strong>{issue.replacements[0] || "(remove)"}</strong></>}
-                    <div className="text-body-secondary">{issue.message}</div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SuggestionsPane editor={editor} issuesVersion={issuesVersion} readOnly={readOnly} liveProofread={liveProofread}
+            llmConfigured={llmAvailable} model={model} status={proofreadStatus} onSelect={onIssueSelect} onDismiss={onDismissIssue}
+            onAddToDictionary={onAddToDictionary} onOpenPerformance={onOpenPerformance} />
         )}
 
         {tab === "settings" && settings && (

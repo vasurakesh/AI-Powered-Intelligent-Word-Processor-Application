@@ -124,7 +124,8 @@ export const AIUnderline = Extension.create<{ onIssueClick: (click: IssueClick) 
                 const added = block.issues
                   .filter((i) => i.end > i.start && i.end <= block.text.length)
                   .map((issue) => Decoration.inline(start + issue.start, start + issue.end, {
-                    class: `wp-issue wp-issue-${issue.type}`,
+                    // Sentence rewrites ("Improve your text") live in the side panel; they are not underlined.
+                    class: issue.rule === "LLM_REWRITE" ? "wp-rewrite" : `wp-issue wp-issue-${issue.type}`,
                     "data-issue-id": issue.id,
                   }, { issue, inclusiveStart: false, inclusiveEnd: false }));
                 decorations = decorations.add(newState.doc, added);

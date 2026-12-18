@@ -18,6 +18,7 @@ expanding and translating text.
 4. [Installing on an offline (air-gapped) server](#installing-on-an-offline-air-gapped-server)
 5. [Adding a local language model](#adding-a-local-language-model)
    - [Deploying next to other services on a shared AI server](#deploying-next-to-other-services-on-a-shared-ai-server)
+   - [Dictation and Read Aloud](#dictation-and-read-aloud)
 6. [Configuration](#configuration)
 7. [Backup and restore](#backup-and-restore)
 8. [Development](#development)
@@ -61,6 +62,16 @@ expanding and translating text.
   long sentences).
 - Click an underline to see a card with the **original sentence, the mistake, the recommended
   correction (and corrected sentence), an explanation**, and **Accept / Ignore / Add to dictionary**.
+- **Grammarly-style proofreading with the local LLM.** When a local model is configured (and the
+  grammar provider is *Automatic* or *Local LLM*, the default), every finished sentence is also
+  proofread by the model, which catches what rules miss (missing articles, wrong verb forms,
+  confused words, punctuation, capitalization). The corrections are turned into cards such as
+  *Add an article*, *Correct the spelling*, *Change the verb form*, plus *Improve your text* rewrites
+  for wordy sentences. Results are cached per sentence, so only new or edited sentences go to the
+  model; the instant built-in checks keep working while it runs or if the AI server is down.
+- **Proofread panel**: writing-quality score, All / Spelling / Grammar / Clarity filters, one card per
+  suggestion with **Accept / Dismiss**, *Accept all corrections*, and a **Performance** report
+  (word count, reading and speaking time, readability score, vocabulary) under Review › Performance.
 - **Ghost text prediction**: grey sentence completion at the cursor. `Tab` accepts, `Esc` dismisses,
   keep typing to ignore, `Alt+]` / `Alt+[` cycle alternatives.
   “All departments are requested to submit” → “their respective reports before the stipulated deadline.”
@@ -354,6 +365,43 @@ provider (`http://languagetool:8010`). For translation without an LLM, start
 `--profile libretranslate` (download its language models on a connected machine first, as with Ollama)
 and select *Self-hosted LibreTranslate*.
 
+### Dictation and Read Aloud
+
+**Dictate** (Home and Review tabs, `` Alt+` ``) types what you say. Speech is recognised on this server, never
+online: the browser's built-in speech recognition is not used because Chrome and Edge send that audio to
+cloud services.
+
+* Engine `vosk` (default): a Vosk model inside the backend container recognises speech on the CPU and
+  words appear while you speak. The model is downloaded into the backend image **when it is built** (on a
+  machine with internet); choose it with `VOSK_MODEL` in `.env` or `./scripts/offline-build.sh --speech-model NAME`.
+  The default `vosk-model-small-en-in-0.4` (Indian English, 36 MB, ~300 MB RAM per backend worker) is fast
+  but makes more mistakes; `vosk-model-en-in-0.5` (1 GB, ~2–3 GB RAM per worker, slower first start) is much
+  more accurate. Other languages: https://alphacephei.com/vosk/models.
+* Engine `whisper`: set `SPEECH_ENGINE=whisper` and `SPEECH_WHISPER_URL` to a Whisper server on your network
+  with an OpenAI-compatible `/v1/audio/transcriptions` endpoint (faster-whisper-server/speaches,
+  whisper.cpp `server`, or vLLM serving `openai/whisper-large-v3` on the GPU). Most accurate (accents,
+  names, numbers) and it adds punctuation itself, but text appears after each pause instead of while you speak.
+* `SPEECH_ENGINE=off` hides dictation.
+
+Spoken commands (both engines): “comma”, “full stop”, “question mark”, “exclamation mark”, “colon”,
+“semicolon”, “pipe symbol”, “hyphen”, “dash”, “open/close bracket”, “open/close quote”, “add period”,
+“end this sentence and start a new sentence” (or “new sentence”), “new line”, “new paragraph”,
+“delete last word”, “scratch that” (removes the last thing you said), “literal comma” (types the word) and
+“stop dictation”. “add”/“insert” in front is optional (“add comma”). The next word after a full stop gets a
+capital letter, and punctuation attaches to the previous word even after a pause.
+
+**HTTPS is required for the microphone.** Browsers allow it only on `https://` pages (or `localhost`). The
+bundled Nginx therefore also listens on `HTTPS_PORT` (default 8443, `install.sh --https-port N`) with a
+self-signed certificate made on first start for `TLS_HOSTS`. Users open `https://<server>:8443`, accept the
+certificate warning once (or the administrator distributes `server.crt` from the `certs` volume, or replaces
+it with a company certificate: copy `server.crt` and `server.key` into the volume and restart nginx). On the
+plain `http://` address the Dictate button explains this and links to the HTTPS address.
+
+**Read Aloud** (Home and Review tabs, `Ctrl+Alt+Space`) reads from the cursor, or the selection, highlighting
+the sentence and word being read, with pause, skip, speed and voice controls. It uses the voices installed
+on the user's computer (Windows and macOS include several; Linux needs `espeak-ng` and `speech-dispatcher`).
+Only offline voices are offered: network voices such as Chrome's “Google …” voices would send the text online.
+
 ## Configuration
 
 Server-level settings come from `.env` (see `.env.example` for every option):
@@ -447,6 +495,8 @@ deliberate mistakes) are created by `seed_demo`.
 | `Tab` / `Esc` | Accept / dismiss ghost-text prediction |
 | `Alt+]` / `Alt+[` | Next / previous prediction |
 | `Alt+1` … `Alt+5` | Insert next-word suggestion |
+| `` Alt+` `` | Start / stop dictation |
+| `Ctrl+Alt+Space` | Read aloud from the cursor (or the selection) / stop |
 
 On macOS use `Cmd` instead of `Ctrl`.
 
