@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "channels",
     "apps.common",
     "apps.accounts",
+    "apps.doctemplates",
     "apps.audit",
     "apps.documents",
     "apps.docio",
