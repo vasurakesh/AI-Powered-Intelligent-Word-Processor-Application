@@ -165,3 +165,17 @@ describe("downloads", () => {
     expect(created[0].click).toHaveBeenCalled();
   });
 });
+
+describe("Dropdown", () => {
+  it("positions its menu against the viewport so a scrolling ribbon cannot clip it", async () => {
+    const { Dropdown } = await import("../components/Dropdown");
+    render(
+      <div style={{ overflowX: "auto" }}>
+        <Dropdown title="Change tone" label="Tone">{() => <button className="dropdown-item">Formal</button>}</Dropdown>
+      </div>,
+    );
+    fireEvent.click(screen.getByTitle("Change tone"));
+    const menu = screen.getByText("Formal").closest(".dropdown-menu") as HTMLElement;
+    expect(menu.style.position).toBe("fixed");
+  });
+});

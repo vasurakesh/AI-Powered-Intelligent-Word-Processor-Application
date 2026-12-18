@@ -63,6 +63,28 @@ for b in "${bundles[@]}"; do
 done
 
 # --- 2. Configuration --------------------------------------------------------
+# A database volume from an earlier install needs the .env (passwords) it was created with. A fresh .env
+# would generate a new POSTGRES_PASSWORD and the backend would fail with "password authentication failed".
+if [ ! -f .env ] && docker volume inspect wordai_pgdata >/dev/null 2>&1; then
+  say "Found an existing WordAI installation (Docker volume wordai_pgdata)"
+  previous=""
+  for f in ../*/.env; do
+    [ -f "${f}" ] && grep -qx 'COMPOSE_PROJECT_NAME=wordai' "${f}" || continue
+    if [ -z "${previous}" ] || [ "${f}" -nt "${previous}" ]; then previous="${f}"; fi
+  done
+  if [ -n "${previous}" ]; then
+    cp "${previous}" .env
+    chmod 600 .env
+    echo "Reusing the settings and passwords of the earlier install: $(cd "$(dirname "${previous}")" && pwd)/.env"
+  else
+    die "No .env here, but this server already has WordAI data. Copy the .env from the folder of the earlier
+       install into $(pwd) and run ./install.sh again, e.g.:
+         cp /path/to/wordai-offline-<old>/.env $(pwd)/
+       (Only to start over with an EMPTY database, deleting all documents and users:
+         docker compose down && docker volume rm wordai_pgdata wordai_redisdata wordai_documents)"
+  fi
+fi
+
 NEW_ENV=false
 if [ ! -f .env ]; then
   say "Creating .env with generated passwords"

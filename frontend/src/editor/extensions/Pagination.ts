@@ -22,6 +22,8 @@ export interface PaginationOptions {
   getLayout: () => Layout;
   onPagesChange: (pages: number) => void;
   onHeaderFooterClick: (part: "header" | "footer") => void;
+  /** In the continuous Normal view pages are still counted, but no page gaps are drawn. */
+  isPageView: () => boolean;
 }
 
 interface Break {
@@ -181,6 +183,7 @@ export const Pagination = Extension.create<PaginationOptions>({
       getLayout: () => { throw new Error("getLayout not configured"); },
       onPagesChange: () => undefined,
       onHeaderFooterClick: () => undefined,
+      isPageView: () => true,
     };
   },
 
@@ -203,7 +206,7 @@ export const Pagination = Extension.create<PaginationOptions>({
         props: {
           decorations(state) {
             const s = paginationKey.getState(state);
-            if (!s || !s.breaks.length) return null;
+            if (!s || !s.breaks.length || !options.isPageView()) return null;
             const decos = s.breaks.map((br) =>
               Decoration.widget(br.pos, (view) => gapWidget(view, br, s.pages, options), {
                 side: -1, key: `pg-${br.page}-${Math.round(br.fill)}-${s.pages}-${s.version}-${br.tableColumns ?? 0}`, ignoreSelection: true,

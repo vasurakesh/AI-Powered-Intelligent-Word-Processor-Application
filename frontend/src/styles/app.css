@@ -64,6 +64,12 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .template-card:hover .template-thumb, .template-card:focus-visible .template-thumb { border-color: var(--wp-accent); box-shadow: 0 0 0 2px rgba(43, 87, 154, 0.25); }
+.template-thumb.custom { width: 100%; position: relative; color: #6f42c1; }
+.template-thumb.add { border-style: dashed; color: var(--bs-secondary-color); }
+.template-badge { position: absolute; top: 6px; right: 6px; font-size: 0.8rem; color: var(--wp-accent); }
+.template-divider { flex: 0 0 1px; background: var(--bs-border-color); margin: 8px 4px 28px; }
+.template-menu { line-height: 1; color: var(--bs-secondary-color); }
+.template-card-custom .dropdown-toggle::after { display: none; }
 .doc-table td { vertical-align: middle; }
 .doc-table tbody tr { cursor: pointer; }
 
@@ -143,6 +149,9 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
   position: relative; box-sizing: border-box; margin: 0 auto; background: var(--wp-page); color: var(--wp-page-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.04); line-height: 1.15; cursor: text;
 }
+/* Normal view: one continuous sheet, same text width as the printed page. */
+.page-stack.normal-view { box-shadow: 0 0 0 1px var(--bs-border-color); }
+.view-switch .btn.active { background: rgba(255, 255, 255, 0.25); border-radius: 3px; }
 .wp-first-header, .wp-last-footer { position: absolute; overflow: hidden; color: var(--bs-secondary-color); font-size: 9pt; }
 .wp-first-header { top: 0; display: flex; align-items: flex-end; padding-bottom: 6mm; }
 .wp-last-footer { bottom: 0; display: flex; align-items: flex-start; padding-top: 6mm; }

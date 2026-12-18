@@ -238,3 +238,15 @@ export interface SessionInfo {
   last_seen: string;
   current: boolean;
 }
+
+export interface DocTemplate {
+  id: string;
+  name: string;
+  description: string;
+  shared: boolean;
+  source_filename: string;
+  created_by_name: string;
+  can_edit: boolean;
+  created_at: string;
+  updated_at: string;
+}
